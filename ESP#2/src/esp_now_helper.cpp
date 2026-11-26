@@ -27,8 +27,8 @@ void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *incomingData, in
   struct_message incomingReadings;
   memcpy(&incomingReadings, incomingData, sizeof(incomingReadings));
 
-  // Guard array bounds (valid board IDs: 1 or 2)
-  if (incomingReadings.id >= 1 && incomingReadings.id <= 2) {
+  // Guard array bounds (valid board IDs: 1)
+  if (incomingReadings.id == 1) {
     uint8_t idx = incomingReadings.id - 1;
     portENTER_CRITICAL(&espNowMux);
     boardsStruct[idx].id        = incomingReadings.id;
@@ -49,7 +49,7 @@ void initEspNow() {
 }
 
 void getBoardData(uint8_t boardIndex, struct_message &dest) {
-  if (boardIndex >= 2) return;
+  if (boardIndex >= 1) return;
   portENTER_CRITICAL(&espNowMux);
   dest = boardsStruct[boardIndex];
   portEXIT_CRITICAL(&espNowMux);

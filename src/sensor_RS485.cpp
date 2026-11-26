@@ -11,7 +11,7 @@ void sensor_RS485_task(void* pvParameters) {
 
   TickType_t lastWakeTime = xTaskGetTickCount();
 
-  //Serial.println("PR-300BYH-WS-N01 ModbusMaster Reader Ready");
+  Serial.println("PR-300BYH-WS-N01 ModbusMaster Reader Ready");
 
   while (1){
     // Read 2 holding registers starting at 0x0000 (0x0000 = Humidity, 0x0001 = Temperature)
@@ -24,12 +24,15 @@ void sensor_RS485_task(void* pvParameters) {
         float humidity = rawHum / 10.0f;
         float temperature = rawTemp / 10.0f;
 
-        g_humi = humidity;
+        portENTER_CRITICAL(&g_sensorMux);
+        g_hum = humidity;
         g_temp = temperature;
+        g_sensorReady = true;
+        portEXIT_CRITICAL(&g_sensorMux);
 
-        //Serial.printf("Temperature: %.1f °C | Humidity: %.1f %%\n", temperature, humidity);
+        Serial.printf("Temperature: %.1f °C | Humidity: %.1f %%\n", temperature, humidity);
     } else {
-        //Serial.printf("Modbus Read Error: 0x%02X\n", result);
+        Serial.printf("Modbus Read Error: 0x%02X\n", result);
     }
 
     vTaskDelayUntil(&lastWakeTime, pdMS_TO_TICKS(POLL_INTERVAL_MS));
