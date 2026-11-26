@@ -8,3 +8,5 @@ String wifi_password = "";
  
 bool isWifiConnected = false;
 SemaphoreHandle_t xBinarySemaphoreInternet = NULL;
+
+uint8_t baseMac[6] = {0};
