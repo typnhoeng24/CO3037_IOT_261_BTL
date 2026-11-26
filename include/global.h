@@ -6,4 +6,6 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 
+extern float g_humi, g_temp;
+
 #endif
