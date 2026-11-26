@@ -1,5 +1,5 @@
-#ifndef __TEMP_HUMI_MONITOR__
-#define __TEMP_HUMI_MONITOR__
+#ifndef __SENSOR_RS485_H__
+#define __SENSOR_RS485_H__
 
 // ESP32-S3 Pin Definitions
 #define RS485_RX_PIN 7  // D4 -> connects to converter TX/RO
@@ -8,6 +8,11 @@
 // Sensor Modbus Settings
 #define SLAVE_ID   4
 #define BAUD_RATE  9600  // PR-300BYH default is 4800 (try 9600 if timeout occurs)
+
+// FreeRTOS Task Settings
+#define MODBUS_TASK_STACK_SIZE 4096
+#define MODBUS_TASK_PRIORITY   2
+#define POLL_INTERVAL_MS       2000
 
 #include "global.h"
 #include "ModbusMaster.h"
