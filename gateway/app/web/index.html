@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Gateway Local Console</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>IoT Gateway Local</h1>
+        <p class="subtitle">ThingsBoard Local &bull; CoreIOT &bull; Điều khiển trực tiếp</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="ws-badge" class="badge badge-warn">Đang kết nối...</span>
+      <span id="uptime-pill" class="pill">Uptime: --</span>
+      <button id="btn-refresh" class="btn btn-ghost">Làm mới</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Kết nối Broker & Cloud -->
+    <section class="section">
+      <div class="section-header">
+        <h2>Kết nối hệ thống</h2>
+      </div>
+      <div id="connections-grid" class="grid grid-3"></div>
+    </section>
+
+    <!-- Thiết bị IoT -->
+    <section class="section">
+      <div class="section-header">
+        <h2>Thiết bị IoT (Nodes)</h2>
+        <button id="btn-add-node" class="btn btn-primary">+ Thêm Node</button>
+      </div>
+      <div id="nodes-grid" class="grid grid-2"></div>
+    </section>
+
+    <!-- Nhật ký lệnh -->
+    <section class="section">
+      <div class="section-header">
+        <h2>Lịch sử lệnh gần nhất</h2>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Node</th>
+              <th>Target</th>
+              <th>Giá trị</th>
+              <th>Nguồn</th>
+              <th>Trạng thái</th>
+              <th>Thử lại</th>
+              <th>Độ trễ</th>
+              <th>Thời gian</th>
+            </tr>
+          </thead>
+          <tbody id="commands-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal chỉnh sửa chung -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Cấu hình</h3>
+        <button id="modal-close" class="btn-icon" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="modal-form" class="modal-body"></form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

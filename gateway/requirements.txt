@@ -1,0 +1,6 @@
+paho-mqtt>=2.0
+fastapi
+uvicorn[standard]
+pyyaml
+pytest
+pytest-asyncio
