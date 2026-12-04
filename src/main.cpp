@@ -2,7 +2,7 @@
 #include "sensor_RS485.h"
 
 void setup(){
-  //Serial.begin(115200);
+  Serial.begin(115200);
 
   xTaskCreatePinnedToCore(
       sensor_RS485_task,        // Task function
