@@ -6,8 +6,7 @@ bool g_sensorReady = false;
 portMUX_TYPE g_sensorMux = portMUX_INITIALIZER_UNLOCKED;
 
 //MAC Address of the receiver
-//TODO: change the address accordingly to our borrowed ESP32 
-uint8_t broadcastAddress[] = {0xf0, 0xf5, 0xbd, 0x45, 0x1b, 0x74};
+uint8_t broadcastAddress[] = {0x10, 0x20, 0xba, 0x06, 0x57, 0xc8};
 
 // Insert your SSID
 //constexpr char WIFI_SSID[] = "ESP32-TRIPLE-H";
