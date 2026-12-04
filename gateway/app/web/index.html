@@ -4,7 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IoT Gateway Local Console</title>
-  <link rel="stylesheet" href="/static/style.css" />
+  <script>
+    (() => {
+      let theme = "dark";
+      try {
+        const saved = localStorage.getItem("gw-theme");
+        theme = saved || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      } catch (_) {}
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/style.css?v=2" />
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +28,8 @@
     <div class="topbar-right">
       <span id="ws-badge" class="badge badge-warn">Đang kết nối...</span>
       <span id="uptime-pill" class="pill">Uptime: --</span>
-      <button id="btn-refresh" class="btn btn-ghost">Làm mới</button>
+      <button id="btn-theme" type="button" class="btn btn-ghost" title="Đổi giao diện Sáng / Tối">☀️ Sáng</button>
+      <button id="btn-refresh" type="button" class="btn btn-ghost">Làm mới</button>
     </div>
   </header>
 
@@ -79,6 +90,6 @@
 
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

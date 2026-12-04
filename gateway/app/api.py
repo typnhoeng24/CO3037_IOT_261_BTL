@@ -52,6 +52,13 @@ class MqttLocalUpdateReq(BaseModel):
 def create_app(runtime: GatewayRuntime) -> FastAPI:
     app = FastAPI(title="IoT Gateway Local UI", version="1.0.0")
 
+    @app.middleware("http")
+    async def no_cache_web(request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
     @app.get("/api/state")
     async def get_state() -> dict[str, Any]:
         return runtime.get_snapshot()

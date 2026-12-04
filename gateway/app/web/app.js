@@ -447,6 +447,27 @@
 
   document.getElementById("btn-refresh").onclick = fetchState;
 
+  // --- Dark / Light theme ---
+  const themeBtn = document.getElementById("btn-theme");
+  function getTheme() {
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  }
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("gw-theme", theme);
+    } catch (_) {}
+    if (themeBtn) {
+      themeBtn.textContent = theme === "light" ? "🌙 Tối" : "☀️ Sáng";
+    }
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      applyTheme(getTheme() === "light" ? "dark" : "light");
+    });
+    applyTheme(getTheme());
+  }
+
   function connectWs() {
     const badge = document.getElementById("ws-badge");
     const proto = location.protocol === "https:" ? "wss" : "ws";
