@@ -120,8 +120,8 @@ body {
 
 .telemetry-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
   margin: 12px 0 16px;
 }
 .metric-box {
@@ -131,7 +131,7 @@ body {
   padding: 12px 14px;
 }
 .metric-label { font-size: 0.78rem; color: var(--muted); }
-.metric-value { font-size: 1.65rem; font-weight: 700; margin-top: 2px; }
+.metric-value { font-size: 1.45rem; font-weight: 700; margin-top: 2px; }
 
 .control-block {
   border-top: 1px solid var(--border);
@@ -147,29 +147,63 @@ body {
   margin-bottom: 10px;
 }
 
-.targets-grid {
+.targets-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px;
   margin-top: 8px;
 }
-.target-btn {
+.pwm-card {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: grid;
+  gap: 10px;
+}
+.pwm-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  cursor: pointer;
+  gap: 8px;
   font-size: 0.86rem;
-  transition: border-color 0.15s, background 0.15s;
+  font-weight: 600;
 }
-.target-btn:hover { border-color: var(--primary); }
-.target-btn.is-on {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: var(--ok);
+.pwm-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pwm-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.pwm-val-label {
+  min-width: 44px;
+  text-align: right;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.pwm-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pwm-presets button {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pwm-presets button:hover { border-color: var(--primary); }
+.pwm-presets button.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }
 
 .thresholds-bar {

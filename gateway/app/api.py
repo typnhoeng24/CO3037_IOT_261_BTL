@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from app.mqtt_local import DEFAULT_OFFLINE_AFTER_S
 from app.runtime import GatewayRuntime
 
 log = logging.getLogger("api")
@@ -17,20 +18,19 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 class AddNodeReq(BaseModel):
     node_id: str
-    offline_after_s: float = 15.0
+    offline_after_s: float = DEFAULT_OFFLINE_AFTER_S
 
 
 class CommandReq(BaseModel):
-    target: int
+    target: int = 1
     value: int
 
 
 class NodeConfigReq(BaseModel):
     mode: str | None = None
-    temp_high: float | None = None
-    temp_low: float | None = None
-    hum_low: float | None = None
-    hum_high: float | None = None
+    ctrl_t_on: float | None = None
+    ctrl_t_max: float | None = None
+    ctrl_hyst: float | None = None
 
 
 class CloudUpdateReq(BaseModel):
@@ -50,7 +50,7 @@ class MqttLocalUpdateReq(BaseModel):
 
 
 def create_app(runtime: GatewayRuntime) -> FastAPI:
-    app = FastAPI(title="IoT Gateway Local UI", version="1.0.0")
+    app = FastAPI(title="IoT Gateway Local UI", version="2.0.0")
 
     @app.middleware("http")
     async def no_cache_web(request, call_next):
@@ -83,7 +83,10 @@ def create_app(runtime: GatewayRuntime) -> FastAPI:
 
     @app.post("/api/nodes/{node_id}/command")
     async def send_command(node_id: str, req: CommandReq) -> dict[str, Any]:
-        return await runtime.send_manual_command(node_id, req.target, req.value)
+        try:
+            return await runtime.send_manual_command(node_id, req.target, req.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.put("/api/nodes/{node_id}/config")
     async def update_node_config(node_id: str, req: NodeConfigReq) -> dict[str, Any]:

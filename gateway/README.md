@@ -1,25 +1,32 @@
-# IoT Gateway (Local Control + Web Local + ThingsBoard Local & CoreIOT)
+# IoT Gateway (Local Control + Web Local + CoreIOT & ThingsBoard Local)
 
 Phạm vi: **T08** (gateway local), **T10** (web điều khiển local), **T15** (đồng bộ CoreIOT), **N07** (ThingsBoard tự host).
+Giao thức tuân thủ `docs/mqtt_contract.md` **v0.3** và `team_agreements_071226.md` **v3**.
 
 ## 1. Kiến trúc tổng quan
 
 ```text
-ESP Sensor ──(ESP-NOW)──▶ ESP#2 Hub ──(MQTT :1883)──▶ Mosquitto (mqtt_local)
-                                                            │
-                                                            ▼
-                                                     Gateway Python
-                                           ┌────────────────┼────────────────┐
-                                           ▼                ▼                ▼
-                                      SQLite WAL       Web Local        Cloud Bridge
-                                   (sync_cursor)     (FastAPI :8000)   (2 đích độc lập)
-                                                                       ├─ ThingsBoard local
-                                                                       └─ CoreIOT
+ESP Sensor (SHT40 + Quạt PWM) ──(ESP-NOW)──▶ ESP#2 Hub ──(MQTT :1883)──▶ Mosquitto (mqtt_local)
+                                                                                │
+                                                                                ▼
+                                                                         Gateway Python
+                                                               ┌────────────────┼────────────────┐
+                                                               ▼                ▼                ▼
+                                                          SQLite WAL       Web Local        Cloud Bridge
+                                                       (sync_cursor)     (FastAPI :8000)   (2 đích độc lập)
+                                                                                           ├─ CoreIOT (T15)
+                                                                                           └─ ThingsBoard local (N07)
 ```
 
-- **Store-and-forward qua SQLite (WAL):** Mọi telemetry được lưu vào `data/gateway.db` trước; mỗi cloud có con trỏ `sync_cursor` riêng nên một cloud mất kết nối không ảnh hưởng cloud còn lại hay điều khiển local.
-- **Điều khiển local độc lập Internet:** `control_engine.py` (hysteresis + `min_switch_interval_s`) và `dispatcher.py` (ACK + retry cùng `cmd_id` + timeout) chạy hoàn toàn trên event loop nội bộ.
-- **Web Local (T10):** FastAPI + WebSocket chạy chung tiến trình với Gateway ở cổng `8000`, giao diện HTML/CSS/JS thuần hoạt động 100% offline.
+- **Store-and-forward qua SQLite (WAL):** Mọi telemetry (`reading_id`, `temperature`, `humidity`, `applied_value`, `state`, `ts` gốc epoch ms) được lưu vào `data/gateway.db` trước; mỗi cloud có con trỏ `sync_cursor` riêng nên mất Internet không ảnh hưởng điều khiển local hay cloud còn lại.
+- **Điều khiển quạt PWM (0–100%) + Lease 2 s độc lập Internet:**
+  - `control_engine.py`: tắt khi $T \le \text{ctrl\_t\_on} - \text{ctrl\_hyst}$; khi chạy nội suy tuyến tính từ `min_duty = 50%` (tại `ctrl_t_on`) lên `100%` (tại `ctrl_t_max`) theo bước `5%`.
+  - Gửi lệnh gia hạn lease (`ttl_s = 6`) mỗi `2 s` cho cả chế độ `auto` và `manual` khi node `online`; dừng gia hạn khi `offline`.
+- **Hàng đợi lệnh 1 phần tử & Retry (`dispatcher.py`):**
+  - Tối đa 1 lệnh đổi giá trị đang chờ ACK mỗi node; lệnh mới hủy retry lệnh cũ (`superseded`).
+  - Lệnh đổi giá trị: chờ ACK `0.5 s`, retry tối đa `2` lần cùng `cmd_id` (xong trong `1.5 s < 2 s`).
+  - Lệnh gia hạn lease: không chờ ACK, không retry, bỏ qua nếu đang có lệnh đổi giá trị, không làm trôi bảng `commands`.
+- **Web Local (T10):** FastAPI + WebSocket ở cổng `8000`, hoạt động 100% offline.
 
 ## 2. Cấu trúc thư mục
 
@@ -31,22 +38,22 @@ gateway/
 │  ├─ api.py             # FastAPI REST + WebSocket (/ws)
 │  ├─ web/               # Giao diện Web Local (index.html, style.css, app.js)
 │  ├─ config.py          # Đọc/ghi config.yaml (không ghi đè config.example.yaml)
-│  ├─ models.py          # Telemetry, Ack, Command, NodeStatus, ActuatorState
+│  ├─ models.py          # Telemetry, Ack, Command, CommandResult, NodeStatus, ActuatorState
 │  ├─ bus.py             # Event bus nội bộ (asyncio.Queue)
-│  ├─ storage.py         # SQLite WAL, sync_cursor, devices, device_state, config, commands
-│  ├─ mqtt_local.py      # Nhận site/+/telemetry|ack|status, hub LWT, watchdog offline
-│  ├─ control_engine.py  # Luật hysteresis, vùng chết, chống bật/tắt liên tục
-│  ├─ dispatcher.py      # Quản lý cmd_id, chờ ACK, thử lại, ghi log commands
-│  ├─ cloud_bridge.py    # Gateway MQTT API (dùng chung ThingsBoard local & CoreIOT)
-│  └─ sync.py            # Đẩy bù theo con trỏ, RPC, shared attributes, heartbeat
+│  ├─ storage.py         # SQLite WAL + tự migrate schema, sync_cursor, devices, device_state, config, commands
+│  ├─ mqtt_local.py      # Nhận site/+/telemetry|ack|status, hub LWT, lọc [-40, 60]°C, watchdog offline 8s
+│  ├─ control_engine.py  # Điều khiển quạt PWM tuyến tính + hysteresis + vòng gia hạn lease 2s
+│  ├─ dispatcher.py      # cmd_id từ epoch giây, hàng đợi 1 phần tử/node, preemption, retry 0.5s x 2
+│  ├─ cloud_bridge.py    # Gateway MQTT API (CoreIOT & ThingsBoard local)
+│  └─ sync.py            # Đẩy bù (temperature, humidity, fan_duty), RPC setTarget/setMode, chống echo Shared Attr
 ├─ deploy/mosquitto.conf # Cấu hình Mosquitto mẫu (mở listener 1883)
-├─ tools/fake_node.py    # Công cụ giả lập ESP#2 Hub + sensor node
+├─ tools/fake_node.py    # Công cụ giả lập ESP#2 Hub + node1 (chu kỳ 2s, lease/failsafe 50%)
 ├─ tests/                # Bộ unit test (storage, control_engine, dispatcher, sync, api)
 ├─ config.example.yaml   # File cấu hình mẫu (commit)
 └─ config.yaml           # File cấu hình thật có token/password (KHÔNG commit)
 ```
 
-## 3. Cài đặt & chạy trên máy cá nhân (Windows / Linux)
+## 3. Cài đặt & chạy
 
 ```powershell
 cd gateway
@@ -56,40 +63,40 @@ pip install -r requirements.txt
 Copy-Item config.example.yaml config.yaml
 ```
 
-Mở `gateway/config.yaml` (đã có trong `.gitignore`, **không commit**) để điền `mqtt_local.password`, cổng & token của `tb_local` / `coreiot` (hoặc điền trực tiếp qua giao diện Web Local ở bước dưới).
-
-Khởi chạy Gateway + Web Local:
+Điền `mqtt_local.password` và token của `coreiot` (hoặc chỉnh trực tiếp trên Web Local), sau đó chạy:
 
 ```powershell
 cd gateway
 python -m app.main
-# Tùy chọn khác:
-python -m app.main --config config.yaml --log-level DEBUG
-python -m app.main --no-web       # tắt giao diện web local nếu chỉ chạy headless
+# Hoặc chạy kèm giả lập node1 theo contract v0.3 ở terminal khác:
+python tools/fake_node.py --host 127.0.0.1 --port 1883 --username hub --password <pass>
 ```
 
-## 4. Giao diện Web Local (T10)
+Chạy bộ kiểm thử đơn vị:
 
-Mở trình duyệt tại **`http://127.0.0.1:8000`** (hoặc `http://<IP_GATEWAY>:8000` từ máy khác trong LAN):
+```powershell
+cd gateway
+pytest -v
+```
 
-- **Kết nối hệ thống:** Xem trạng thái online/offline của Mosquitto, `tb_local`, `coreiot` và số bản ghi đang chờ đẩy bù (`queue_size`). Bấm **Chỉnh sửa & Kết nối lại** để đổi host, port, token, TLS, `sync_config` mà không cần khởi động lại gateway (token luôn được che trên API GET và tự lưu vào `config.yaml`).
-- **Thiết bị IoT (Nodes):** Thêm/xóa node, theo dõi nhiệt độ, độ ẩm, `seq`, số gói mất (`lost_total`) realtime qua WebSocket `/ws`.
-- **Điều khiển & Ngưỡng:** Chuyển chế độ `AUTO / MANUAL`, bấm bật/tắt từng `target` (đi qua `dispatcher`, hiện kết quả ACK và độ trễ `ms`), chỉnh ngưỡng `temp_high`, `temp_low`, `hum_low`, `hum_high` (tự động báo `applied_*` lên cloud có `sync_config: true`).
-- **Lịch sử lệnh gần nhất:** Hiển thị 25 lệnh gần nhất từ bảng `commands` (ID, node, target, nguồn, trạng thái, số lần thử lại, độ trễ).
+## 4. Giao diện Web Local (T10) & API
 
-### Danh sách API của Web Local
+Mở trình duyệt tại **`http://127.0.0.1:8000`** (hoặc `http://<IP_GATEWAY>:8000`):
+
+- **Kết nối hệ thống:** Trạng thái Mosquitto, `coreiot`, `tb_local`, số bản ghi chờ đẩy bù (`queue_size`), chỉnh sửa & reconnect nóng.
+- **Thiết bị IoT (Nodes):** Theo dõi nhiệt độ, độ ẩm, tốc độ quạt thực tế (`applied_value` %), `reading_id`, mất gói, trạng thái `Online/Offline` và `OK / FAILSAFE`.
+- **Điều khiển & Ngưỡng:** Chuyển `AUTO / MANUAL`, kéo thanh trượt quạt PWM `0–100%` (hoặc preset `0% / 50% / 75% / 100%` — tự chuyển `MANUAL` khi gửi), chỉnh `ctrl_t_on`, `ctrl_t_max`, `ctrl_hyst`.
+- **Lịch sử lệnh:** 25 lệnh đổi giá trị gần nhất (`Đã áp dụng`, `Lệnh lỗi`, `Hết thời gian`, `Đã thay thế`, `Từ chối`).
 
 | Method & Endpoint | Mô tả |
 |---|---|
 | `GET /` | Giao diện Web Local |
 | `WS /ws` | Đẩy snapshot realtime khi có telemetry / đổi trạng thái / heartbeat |
-| `GET /api/state` | Lấy toàn bộ trạng thái gateway, kết nối, nodes, ngưỡng, lệnh gần nhất |
-| `POST /api/nodes` | Thêm/cập nhật node (`{"node_id": "node2", "offline_after_s": 15}`) |
+| `GET /api/state` | Toàn bộ trạng thái gateway, kết nối, nodes, ngưỡng `ctrl_*`, lệnh gần nhất |
+| `POST /api/nodes` | Thêm/cập nhật node (`{"node_id": "node2", "offline_after_s": 8}`) |
 | `DELETE /api/nodes/{node_id}` | Xóa node khỏi cấu hình và DB |
-| `POST /api/nodes/{node_id}/command` | Gửi lệnh thủ công qua `dispatcher` (`{"target": 1, "value": 1}`) |
-| `PUT /api/nodes/{node_id}/config` | Cập nhật `mode` và các ngưỡng `temp_high/low`, `hum_high/low` |
-| `PUT /api/clouds/{name}` | Cập nhật cấu hình cloud (`tb_local` / `coreiot`) và kết nối lại |
+| `POST /api/nodes/{node_id}/command` | Gửi lệnh quạt PWM (`{"target": 1, "value": 80}`) — tự chuyển `manual` |
+| `PUT /api/nodes/{node_id}/config` | Cập nhật `mode`, `ctrl_t_on`, `ctrl_t_max`, `ctrl_hyst` |
+| `PUT /api/clouds/{name}` | Cập nhật cấu hình cloud và kết nối lại |
 | `PUT /api/mqtt_local` | Cập nhật cấu hình Mosquitto local và kết nối lại |
-| `GET /api/commands?limit=30` | Truy vấn danh sách lệnh gần nhất |
-
-## 
+| `GET /api/commands?limit=30` | Truy vấn lịch sử lệnh đổi giá trị gần nhất |

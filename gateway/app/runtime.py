@@ -9,8 +9,8 @@ from app.cloud_bridge import CloudTarget
 from app.config import save_config
 from app.control_engine import ControlEngine
 from app.dispatcher import Dispatcher
-from app.models import Command, STATUS_OK
-from app.mqtt_local import MqttLocal
+from app.models import Command
+from app.mqtt_local import DEFAULT_OFFLINE_AFTER_S, MqttLocal
 from app.storage import Storage
 from app.sync import (
     ALLOWED_SHARED_KEYS,
@@ -45,7 +45,7 @@ def mask_secret(value: Any) -> str:
 
 
 def build_target_names(cfg: dict[str, Any]) -> dict[int, str]:
-    raw = cfg.get("targets") or {}
+    raw = cfg.get("targets") or {1: "fan_duty"}
     out: dict[int, str] = {}
     for k, v in raw.items():
         try:
@@ -80,12 +80,14 @@ class GatewayRuntime:
         self.bus = Bus()
 
         self.target_names = build_target_names(cfg)
+        self.primary_target = int(cfg.get("control", {}).get("primary_target", 1))
         self.mqtt_local = MqttLocal(
             cfg=cfg.get("mqtt_local", {}),
             storage=self.storage,
             bus=self.bus,
             loop=loop,
             nodes_cfg=cfg.get("nodes", []),
+            primary_target=self.primary_target,
         )
         self.dispatcher = Dispatcher(
             cfg=cfg, storage=self.storage, bus=self.bus, mqtt=self.mqtt_local
@@ -106,10 +108,19 @@ class GatewayRuntime:
         return [str(n["node_id"]) for n in self.cfg.get("nodes", [])]
 
     async def _on_rpc(self, t: CloudTarget, payload: dict[str, Any]) -> None:
-        await handle_rpc(t, payload, self.dispatcher, self.storage)
+        await handle_rpc(
+            t,
+            payload,
+            self.dispatcher,
+            self.storage,
+            control_engine=self.control_engine,
+            sync_targets=self.cloud_targets,
+        )
 
     async def _on_attrs(self, t: CloudTarget, payload: dict[str, Any]) -> None:
-        await handle_shared_attributes(t, payload, self.storage)
+        await handle_shared_attributes(
+            t, payload, self.storage, control_engine=self.control_engine
+        )
 
     async def _on_connected(self, t: CloudTarget) -> None:
         if t.sync_config:
@@ -231,14 +242,16 @@ class GatewayRuntime:
     def get_snapshot(self) -> dict[str, Any]:
         defaults = self.cfg.get("defaults", {})
         mqtt_cfg = self.cfg.get("mqtt_local", {})
+        ctrl_cfg = self.cfg.get("control", {})
 
-        # Tổng hợp danh sách node từ config + DB
         node_cfg_map = {
-            str(n["node_id"]): float(n.get("offline_after_s", 15))
+            str(n["node_id"]): float(n.get("offline_after_s", DEFAULT_OFFLINE_AFTER_S))
             for n in self.cfg.get("nodes", [])
         }
         db_devices = {d["node_id"]: d for d in self.storage.list_devices()}
-        all_node_ids = list(dict.fromkeys(list(node_cfg_map.keys()) + list(db_devices.keys())))
+        all_node_ids = list(
+            dict.fromkeys(list(node_cfg_map.keys()) + list(db_devices.keys()))
+        )
 
         nodes_out: list[dict[str, Any]] = []
         for nid in all_node_ids:
@@ -249,18 +262,18 @@ class GatewayRuntime:
                 {
                     "node_id": nid,
                     "configured": nid in node_cfg_map,
-                    "offline_after_s": node_cfg_map.get(nid, 15.0),
+                    "offline_after_s": node_cfg_map.get(nid, DEFAULT_OFFLINE_AFTER_S),
                     "online": bool(dev["online"]) if dev else False,
+                    "node_state": dev["node_state"] if dev else None,
                     "last_seen": dev["last_seen"] if dev else None,
-                    "last_seq": dev["last_seq"] if dev else None,
+                    "last_reading_id": dev["last_reading_id"] if dev else None,
                     "lost_total": int(dev["lost_total"] or 0) if dev else 0,
                     "telemetry": latest,
                     "mode": str(self.storage.get_cfg(nid, "mode", defaults) or "auto"),
                     "thresholds": {
-                        "temp_high": self.storage.get_cfg(nid, "temp_high", defaults),
-                        "temp_low": self.storage.get_cfg(nid, "temp_low", defaults),
-                        "hum_low": self.storage.get_cfg(nid, "hum_low", defaults),
-                        "hum_high": self.storage.get_cfg(nid, "hum_high", defaults),
+                        "ctrl_t_on": self.storage.get_cfg(nid, "ctrl_t_on", defaults),
+                        "ctrl_t_max": self.storage.get_cfg(nid, "ctrl_t_max", defaults),
+                        "ctrl_hyst": self.storage.get_cfg(nid, "ctrl_hyst", defaults),
                     },
                     "states": states,
                 }
@@ -300,9 +313,11 @@ class GatewayRuntime:
             "nodes": nodes_out,
             "targets": {str(k): v for k, v in self.target_names.items()},
             "control": {
-                "min_switch_interval_s": float(
-                    self.cfg.get("control", {}).get("min_switch_interval_s", 30)
-                )
+                "lease_interval_s": float(ctrl_cfg.get("lease_interval_s", 2.0)),
+                "ttl_s": int(ctrl_cfg.get("ttl_s", 6)),
+                "min_duty": int(ctrl_cfg.get("min_duty", 50)),
+                "duty_step": int(ctrl_cfg.get("duty_step", 5)),
+                "primary_target": self.primary_target,
             },
             "commands": self.storage.get_recent_commands(limit=25),
         }
@@ -310,25 +325,49 @@ class GatewayRuntime:
     async def send_manual_command(
         self, node_id: str, target: int, value: int
     ) -> dict[str, Any]:
-        t0 = time.monotonic()
+        tgt = int(target)
+        val = int(value)
+        if tgt <= 0:
+            raise ValueError("target phai la so nguyen duong")
+        if not (0 <= val <= 100):
+            raise ValueError("value phai nam trong khoang 0..100 (%)")
+
+        # Chuyển sang manual nếu đang ở auto (nhất quán với RPC setTarget mục 2.4)
+        prev_mode = self.dispatcher.cfg_mode(node_id)
+        if prev_mode != "manual":
+            self.storage.set_config(f"{node_id}:mode", "manual", source="web_local")
+            for t in self.cloud_targets:
+                if t.sync_config:
+                    t.publish_client_attributes(node_id, {"applied_mode": "manual"})
+
+        self.storage.set_config(f"{node_id}:manual_target_{tgt}", val, source="web_local")
+        self.control_engine.notify_command_sent(node_id, tgt, val)
+
         cmd = Command(
             node_id=node_id,
-            target=int(target),
-            value=1 if int(value) else 0,
+            target=tgt,
+            value=val,
             source="manual",
+            ttl_s=self.control_engine.ttl_s,
+            wait_ack=True,
         )
-        status = await self.dispatcher.send(cmd)
-        latency_ms = int((time.monotonic() - t0) * 1000)
+        res = await self.dispatcher.send(cmd)
         return {
-            "success": status == STATUS_OK,
-            "status": status,
-            "cmd_id": cmd.cmd_id,
-            "latency_ms": latency_ms,
+            "success": res.success,
+            "result": res.result,
+            "cmd_id": res.cmd_id,
+            "applied_value": res.applied_value,
+            "state": res.state,
+            "mode": "manual",
+            "retries": res.retries,
+            "latency_ms": res.latency_ms,
         }
 
     def update_node_config(self, node_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+        defaults = self.cfg.get("defaults", {})
         applied: dict[str, Any] = {}
         invalid: list[str] = []
+
         for key, raw_val in updates.items():
             if key not in ALLOWED_SHARED_KEYS or raw_val is None:
                 continue
@@ -336,20 +375,46 @@ class GatewayRuntime:
             if not ok:
                 invalid.append(key)
                 continue
-            self.storage.set_config(f"{node_id}:{key}", val, source="web_local")
             applied[key] = val
 
         if invalid:
             raise ValueError(f"Gia tri khong hop le cho: {', '.join(invalid)}")
+
+        eff_t_on = float(
+            applied.get(
+                "ctrl_t_on",
+                self.storage.get_cfg(node_id, "ctrl_t_on", defaults) or 28.0,
+            )
+        )
+        eff_t_max = float(
+            applied.get(
+                "ctrl_t_max",
+                self.storage.get_cfg(node_id, "ctrl_t_max", defaults) or 34.0,
+            )
+        )
+        if ("ctrl_t_on" in applied or "ctrl_t_max" in applied) and eff_t_max <= eff_t_on:
+            raise ValueError("ctrl_t_max phai lon hon ctrl_t_on")
+
+        for key, val in applied.items():
+            self.storage.set_config(f"{node_id}:{key}", val, source="web_local")
 
         if applied:
             attrs = {f"applied_{k}": v for k, v in applied.items()}
             for t in self.cloud_targets:
                 if t.sync_config:
                     t.publish_client_attributes(node_id, attrs)
+
+            if (
+                applied.get("mode") == "auto"
+                or any(k.startswith("ctrl_") for k in applied)
+            ) and self.loop.is_running():
+                self.loop.create_task(self.control_engine.sync_node_now(node_id))
+
         return applied
 
-    def add_node(self, node_id: str, offline_after_s: float = 15.0) -> None:
+    def add_node(
+        self, node_id: str, offline_after_s: float = DEFAULT_OFFLINE_AFTER_S
+    ) -> None:
         nid = node_id.strip()
         if not nid or "/" in nid or " " in nid:
             raise ValueError("node_id khong hop le (khong chua khoang trang hoac '/')")
@@ -372,6 +437,7 @@ class GatewayRuntime:
         self.cfg["nodes"] = [n for n in nodes if str(n["node_id"]) != node_id]
         self.mqtt_local.offline_after_s.pop(node_id, None)
         for t in self.cloud_targets:
+            t.publish_client_attributes(node_id, {"status": "offline"})
             t.disconnect_node(node_id)
             t.known_nodes.discard(node_id)
         self.storage.delete_device(node_id)
@@ -422,6 +488,7 @@ class GatewayRuntime:
             bus=self.bus,
             loop=self.loop,
             nodes_cfg=self.cfg.get("nodes", []),
+            primary_target=self.primary_target,
         )
         self.mqtt_local = new_mqtt
         self.dispatcher.mqtt = new_mqtt

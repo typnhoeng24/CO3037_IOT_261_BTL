@@ -2,70 +2,55 @@ mqtt_local:
   host: 127.0.0.1
   port: 1883
   username: gateway
-  password: test
+  password: CHANGE_ME
 
 clouds:
-  - name: tb_local
-    enabled: true
-    host: 127.0.0.1
-    port: 8883            # cổng MQTT bạn đã ánh xạ cho ThingsBoard local (khác 1883)
-    token: test     # Access token của device gateway trên ThingsBoard local
-    tls: false
-    sync_config: false    # chỉ phản chiếu dữ liệu & nhận RPC
-
   - name: coreiot
     enabled: true
-    host: app.coreiot.io      # địa chỉ server CoreIOT (xem lại LAB1)
-    port: 1883            # cổng MQTT CoreIOT (1883 hoặc 8883 nếu dùng TLS)
-    token: test      # Access token của device gateway trên CoreIOT
+    host: app.coreiot.io    # server CoreIOT (mục 2.3)
+    port: 1883              # cổng MQTT CoreIOT (1883 hoặc 8883 nếu dùng TLS)
+    token: CHANGE_ME        # Access token của device iot-gateway (bật Is gateway)
     tls: false
-    sync_config: true     # nhận ngưỡng/chế độ từ shared attributes
+    sync_config: true       # nguồn chuẩn cho Shared Attributes (mục 2.6)
+
+  - name: tb_local
+    enabled: false          # N07: bật sau khi CoreIOT (T15) chạy ổn (mục 8.2)
+    host: 127.0.0.1
+    port: 1884              # khác cổng 1883 của Mosquitto local
+    token: CHANGE_ME
+    tls: false
+    sync_config: false      # chỉ phản chiếu dữ liệu & nhận RPC
 
 nodes:
   - node_id: node1
-    offline_after_s: 15   # 3 x chu kỳ gửi (5s)
+    offline_after_s: 8      # dự phòng sau ngưỡng 6s (3 x chu kỳ 2s) của hub
 
-targets:                  # TBD: chốt tên thiết bị chấp hành theo bảng target trong mqtt_contract.md
-  1: target_1
-  2: target_2
+targets:                    # bảng target theo mqtt_contract.md v0.3 mục 1.4 & 2.9
+  1: fan_duty               # quạt mini PWM (0-100%) trên node1
 
-defaults:                 # dùng khi cloud chưa gửi giá trị
-  mode: auto              # auto | manual
-  temp_high: 32.0
-  temp_low: 30.0
-  hum_low: 60.0
-  hum_high: 80.0
-
-rules:                    # luật điều khiển, đổi thiết bị chỉ cần sửa ở đây
-  - name: cooling
-    sensor_node: node1
-    sensor: temperature
-    direction: above      # bật khi vượt on_key, tắt khi xuống dưới off_key
-    on_key: temp_high
-    off_key: temp_low
-    target_node: node1
-    target: 1             # TBD: chốt theo bảng target
-  - name: humidifier
-    sensor_node: node1
-    sensor: humidity
-    direction: below      # bật khi thấp hơn on_key, tắt khi vượt off_key
-    on_key: hum_low
-    off_key: hum_high
-    target_node: node1
-    target: 2             # TBD: chốt theo bảng target
+defaults:                   # dùng khi cloud chưa gửi Shared Attributes (mục 2.5)
+  mode: auto                # auto | manual
+  ctrl_t_on: 28.0           # °C: bắt đầu bật quạt
+  ctrl_t_max: 34.0          # °C: quạt chạy 100%
+  ctrl_hyst: 1.0            # °C: tắt quạt khi T <= ctrl_t_on - ctrl_hyst
 
 control:
-  min_switch_interval_s: 30
+  lease_interval_s: 2.0     # gửi gia hạn lease mỗi 2s (mục 1.6b)
+  ttl_s: 6                  # thời hạn lease gửi kèm trong CMD (3 x chu kỳ 2s)
+  min_duty: 50              # % khởi động tối thiểu (tương đương FAILSAFE_DUTY)
+  duty_step: 5              # làm tròn bước 5% để tránh đổi mức liên tục
+  primary_target: 1         # target quạt chính
 
 dispatcher:
-  ack_timeout_s: 1.0
-  max_retries: 3
+  ack_timeout_s: 0.5        # chờ ACK 0.5s cho lệnh đổi giá trị (mục 1.6)
+  max_retries: 2            # tối đa 2 lần thử lại -> xong trong 1.5s < chu kỳ 2s
+  default_ttl_s: 6
 
 sync:
   batch_size: 200
   idle_sleep_s: 1.0
   heartbeat_s: 10
-  retention_days: 0       # >0 để tự động dọn telemetry đã đồng bộ mọi cloud và cũ hơn N ngày
+  retention_days: 0         # >0 để tự động dọn telemetry đã đồng bộ mọi cloud và cũ hơn N ngày
 
 storage:
   db_path: data/gateway.db

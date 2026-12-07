@@ -14,7 +14,7 @@
       document.documentElement.setAttribute("data-theme", theme);
     })();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=2" />
+  <link rel="stylesheet" href="/static/style.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -22,7 +22,7 @@
       <div class="brand-dot"></div>
       <div>
         <h1>IoT Gateway Local</h1>
-        <p class="subtitle">ThingsBoard Local &bull; CoreIOT &bull; Điều khiển trực tiếp</p>
+        <p class="subtitle">CoreIOT &bull; ThingsBoard Local &bull; Điều khiển quạt PWM (v0.3)</p>
       </div>
     </div>
     <div class="topbar-right">
@@ -54,7 +54,7 @@
     <!-- Nhật ký lệnh -->
     <section class="section">
       <div class="section-header">
-        <h2>Lịch sử lệnh gần nhất</h2>
+        <h2>Lịch sử lệnh đổi giá trị gần nhất</h2>
       </div>
       <div class="card table-wrap">
         <table>
@@ -63,9 +63,10 @@
               <th>ID</th>
               <th>Node</th>
               <th>Target</th>
-              <th>Giá trị</th>
+              <th>Yêu cầu</th>
+              <th>Thực tế</th>
               <th>Nguồn</th>
-              <th>Trạng thái</th>
+              <th>Kết quả</th>
               <th>Thử lại</th>
               <th>Độ trễ</th>
               <th>Thời gian</th>
@@ -90,6 +91,6 @@
 
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/static/app.js?v=2"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>
