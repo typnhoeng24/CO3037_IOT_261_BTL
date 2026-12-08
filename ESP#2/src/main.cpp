@@ -1,16 +1,23 @@
 #include "global.h"
+#include "config_store.h"
 #include "mainserver.h"
 #include "esp_now_helper.h"
+#include "mqtt_hub.h"
 
 void internet_task(void *pvParameters)
 {
+  mqtt_hub_init();
+
+  bool announcedReady = false;
   while (1)
   {
-    if (xSemaphoreTake(xBinarySemaphoreInternet, portMAX_DELAY) == pdTRUE)
+    if (!announcedReady && WiFi.status() == WL_CONNECTED)
     {
-      Serial.println("[NET] Internet ready");
-      // Connect CoreIOT (MQTT)
+      announcedReady = true;
+      Serial.println("[NET] Internet/LAN ready -> khoi dong MQTT Hub");
     }
+    mqtt_hub_loop();
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
 
@@ -18,6 +25,8 @@ void setup() {
   xBinarySemaphoreInternet = xSemaphoreCreateBinary();
   Serial.begin(115200);
   delay(1000);
+
+  config_init();
 
   WiFi.mode(WIFI_AP_STA);
 
@@ -27,9 +36,9 @@ void setup() {
   initEspNow();
 
   xTaskCreate(main_server_task, "server",   8192, NULL, 2, NULL);
-  xTaskCreate(internet_task,    "internet", 4096, NULL, 1, NULL);
+  xTaskCreate(internet_task,    "internet", 6144, NULL, 1, NULL);
 }
 
 void loop() {
-  
+  vTaskDelay(pdMS_TO_TICKS(1000));
 }

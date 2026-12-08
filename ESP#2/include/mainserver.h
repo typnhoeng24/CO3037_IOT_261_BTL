@@ -3,9 +3,11 @@
 
 #include <WebServer.h>
 #include "global.h"
+#include "config_store.h"
 #include "esp_now_helper.h"
+#include "mqtt_hub.h"
 
-#define BOOT_PIN 0
+#define HUB_BOOT_PIN 0
 #define LED1_PIN 48
 
 extern bool isAPMode;
