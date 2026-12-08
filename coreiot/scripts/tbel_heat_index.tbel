@@ -1,0 +1,40 @@
+// RuleChain T12 - Script Transformation Node: Tính chỉ số nóng bức heat_index (°C)
+// Input:  msg.temperature (°C), msg.humidity (%)
+// Output: Bổ sung msg.heat_index (°C, làm tròn 2 chữ số thập phân) nếu đủ dữ liệu hợp lệ
+
+if (msg != null && msg.temperature != null && msg.humidity != null) {
+    var t = parseFloat(msg.temperature);
+    var rh = parseFloat(msg.humidity);
+
+    if (t != null && rh != null && !Double.isNaN(t) && !Double.isNaN(rh)) {
+        // Vùng mát (< 27°C) hoặc khô (< 40%): trả về nhiệt độ thực tế để tránh sai số ngoại suy
+        if (t < 27.0 || rh < 40.0) {
+            msg.heat_index = Math.round(t * 100.0) / 100.0;
+        } else {
+            // Đổi °C -> °F và áp dụng phương trình hồi quy NOAA Rothfusz
+            var tf = t * 9.0 / 5.0 + 32.0;
+            var hiF = -42.379
+                + 2.04901523 * tf
+                + 10.14333127 * rh
+                - 0.22475541 * tf * rh
+                - 0.00683783 * tf * tf
+                - 0.05481717 * rh * rh
+                + 0.00122874 * tf * tf * rh
+                + 0.00085282 * tf * rh * rh
+                - 0.00000199 * tf * tf * rh * rh;
+
+            // Hiệu chỉnh NOAA cho vùng độ ẩm rất thấp (< 13%) hoặc rất cao (> 85%)
+            if (rh < 13.0 && tf >= 80.0 && tf <= 112.0) {
+                hiF = hiF - ((13.0 - rh) / 4.0) * Math.sqrt((17.0 - Math.abs(tf - 95.0)) / 17.0);
+            } else if (rh > 85.0 && tf >= 80.0 && tf <= 87.0) {
+                hiF = hiF + ((rh - 85.0) / 10.0) * ((87.0 - tf) / 5.0);
+            }
+
+            // Đổi ngược °F -> °C và làm tròn 2 chữ số thập phân
+            var hiC = (hiF - 32.0) * 5.0 / 9.0;
+            msg.heat_index = Math.round(hiC * 100.0) / 100.0;
+        }
+    }
+}
+
+return {msg: msg, metadata: metadata, msgType: msgType};

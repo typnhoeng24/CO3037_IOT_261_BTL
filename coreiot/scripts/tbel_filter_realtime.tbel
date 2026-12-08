@@ -1,0 +1,18 @@
+// RuleChain T12 - Script Filter Node: Lọc bản tin telemetry thời gian thực
+// Trả về true nếu bản tin mới (now - ts <= 120000 ms = 2 phút) -> cho đi tiếp vào Device Profile (Alarm)
+// Trả về false nếu là bản tin đẩy bù (backfill > 2 phút) -> chặn kích hoạt Alarm/Notification
+
+var MAX_DELAY_MS = 120000;
+
+if (metadata == null || metadata.ts == null) {
+    // Thiếu metadata.ts: coi là dữ liệu thời gian thực để không làm rơi gói tin hợp lệ
+    return true;
+}
+
+var msgTs = parseLong(metadata.ts);
+if (msgTs == null) {
+    return true;
+}
+
+var nowMs = Date.now();
+return (nowMs - msgTs) <= MAX_DELAY_MS;

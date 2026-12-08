@@ -1,0 +1,11 @@
+// RuleChain T12 - Script Filter Node: Lọc bản tin Client Attributes có cấu hình đồng bộ ngược
+// Trả về true nếu msg chứa ít nhất 1 trong 4 khóa applied_* do Gateway gửi lên
+
+if (msg == null) {
+    return false;
+}
+
+return msg.applied_mode != null
+    || msg.applied_ctrl_t_on != null
+    || msg.applied_ctrl_t_max != null
+    || msg.applied_ctrl_hyst != null;

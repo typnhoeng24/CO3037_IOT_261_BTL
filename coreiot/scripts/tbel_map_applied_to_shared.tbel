@@ -1,0 +1,21 @@
+// RuleChain T12 - Script Transformation Node: Cắt tiền tố applied_ để ghi vào Shared Attributes
+// Chỉ giữ lại 4 khóa cấu hình điều khiển hợp lệ; tuyệt đối không copy fan_duty, node_state, status
+
+var newMsg = {};
+
+if (msg != null) {
+    if (msg.applied_mode != null) {
+        newMsg.mode = msg.applied_mode;
+    }
+    if (msg.applied_ctrl_t_on != null) {
+        newMsg.ctrl_t_on = msg.applied_ctrl_t_on;
+    }
+    if (msg.applied_ctrl_t_max != null) {
+        newMsg.ctrl_t_max = msg.applied_ctrl_t_max;
+    }
+    if (msg.applied_ctrl_hyst != null) {
+        newMsg.ctrl_hyst = msg.applied_ctrl_hyst;
+    }
+}
+
+return {msg: newMsg, metadata: metadata, msgType: msgType};
