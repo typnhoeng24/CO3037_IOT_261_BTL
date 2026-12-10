@@ -75,6 +75,8 @@ static void setFanState(uint8_t pct, uint8_t state) {
 
 // ---------- Init ----------
 bool initEspNowNode() {
+  cmdQueue = xQueueCreate(4, sizeof(cmd_pkt_t));
+  
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
 
@@ -102,7 +104,6 @@ bool initEspNowNode() {
     return false;
   }
 
-  cmdQueue = xQueueCreate(4, sizeof(cmd_pkt_t));
   Serial.printf("[ESP-NOW] Node %d on channel %d (%s)\n",
                 BOARD_ID, s_channel, ch > 0 ? "hub found" : "fallback");
   return true;

@@ -192,15 +192,15 @@ void handleRoot() { server.send(200, "text/html", mainPage()); }
 
 void handleSensors()
 {
-  struct_message b1, b2;
-  getBoardData(0, b1);
-  getBoardData(1, b2);
-
+  telemetry_pkt_t t1;
+  bool on1 = false;
   JSONVar payload;
-  payload["t1"]  = b1.temp;
-  payload["h1"]  = b1.hum;
-  payload["rt1"] = (unsigned long)b1.readingId;
-
+  if (getNodeSnapshot(1, t1, on1)) {
+    payload["t1"]  = t1.temp;
+    payload["h1"]  = t1.hum;
+    payload["rt1"] = (unsigned long)t1.reading_id;
+  }
+  payload["online1"] = on1;
   server.send(200, "application/json", JSON.stringify(payload));
 }
 
@@ -263,6 +263,7 @@ void connectToWiFi()
   {
     WiFi.begin(wifi_ssid.c_str(), wifi_password.c_str());
   }
+  WiFi.setSleep(false);
   Serial.print("Connecting to: ");
   Serial.println(wifi_ssid.c_str());
 }

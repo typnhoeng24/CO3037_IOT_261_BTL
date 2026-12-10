@@ -177,6 +177,10 @@ String ackToJson(const ack_pkt_t &a) {
   return JSON.stringify(j);
 }
 
+static double invalidGuard(double v) {
+  return (v < 0 || v > 255 || v != floor(v)) ? 255 : v;  // 255 > 100 → node answers invalid
+}
+
 bool cmdFromJson(uint8_t nodeId, const String &payload, cmd_pkt_t &out) {
   JSONVar j = JSON.parse(payload);
   if (JSON.typeof(j) != "object") return false;
@@ -189,7 +193,8 @@ bool cmdFromJson(uint8_t nodeId, const String &payload, cmd_pkt_t &out) {
   out.id     = nodeId;
   out.cmd_id = (uint32_t)(double)j["cmd_id"];
   out.target = (uint8_t)(int)j["target"];
-  out.value  = (uint8_t)constrain((int)j["value"], 0, 255);
-  out.ttl_s  = (uint8_t)constrain((int)j["ttl_s"], 0, 255);
+  out.value  = (uint8_t)invalidGuard((double)j["value"]);
+  out.ttl_s  = (uint8_t)invalidGuard((double)j["ttl_s"]);
+  if (out.ttl_s == 255) out.ttl_s = 0;  // ttl 0 → node answers invalid
   return true;
 }
