@@ -12,4 +12,5 @@ __pycache__/
 gateway/config.yaml
 gateway/data/*
 !gateway/data/.gitkeep
+gateway/deploy/passwd
 

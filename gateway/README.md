@@ -1,14 +1,14 @@
 # IoT Gateway (Local Control + Web Local + CoreIOT & ThingsBoard Local)
-
+ 
 Phạm vi: **T08** (gateway local), **T10** (web điều khiển local), **T15** (đồng bộ CoreIOT), **N07** (ThingsBoard tự host).
-Giao thức tuân thủ `docs/mqtt_contract.md` **v0.3** và `team_agreements_071226.md` **v3**.
-
+Giao thức MQTT giữa ESP#2 Hub và gateway: xem [docs/mqtt_contract.md](../docs/mqtt_contract.md).
+ 
 ## 1. Kiến trúc tổng quan
-
+ 
 ```text
 ESP Sensor (SHT40 + Quạt PWM) ──(ESP-NOW)──▶ ESP#2 Hub
                                                   │
-                                            (MQTT :1883)
+                                              (MQTT:1883)
                                                   │
                                                   ▼
                           Gateway Python ◀── Mosquitto (mqtt_local)
@@ -19,19 +19,20 @@ ESP Sensor (SHT40 + Quạt PWM) ──(ESP-NOW)──▶ ESP#2 Hub
                                                   ├─ CoreIOT (T15)
                                                   └─ ThingsBoard local (N07)
 ```
-
+ 
 - **Store-and-forward qua SQLite (WAL):** Mọi telemetry (`reading_id`, `temperature`, `humidity`, `applied_value`, `state`, `ts` gốc epoch ms) được lưu vào `data/gateway.db` trước; mỗi cloud có con trỏ `sync_cursor` riêng nên mất Internet không ảnh hưởng điều khiển local hay cloud còn lại.
-- **Điều khiển quạt PWM (0–100%) + Lease 2 s độc lập Internet:**
+- **Điều khiển quạt PWM (0–100%) độc lập Internet:**
   - `control_engine.py`: tắt khi $T \le \text{ctrl\_t\_on} - \text{ctrl\_hyst}$; khi chạy nội suy tuyến tính từ `min_duty = 50%` (tại `ctrl_t_on`) lên `100%` (tại `ctrl_t_max`) theo bước `5%`.
-  - Gửi lệnh gia hạn lease (`ttl_s = 6`) mỗi `2 s` cho cả chế độ `auto` và `manual` khi node `online`; dừng gia hạn khi `offline`.
+  - Lease có thời hạn `6 s` (`ttl_s`), được gia hạn mỗi `2 s` cho cả chế độ `auto` và `manual` khi node `online`; dừng gia hạn khi `offline`. Node không nhận lệnh quá `6 s` sẽ tự về failsafe `50%`.
 - **Hàng đợi lệnh 1 phần tử & Retry (`dispatcher.py`):**
   - Tối đa 1 lệnh đổi giá trị đang chờ ACK mỗi node; lệnh mới hủy retry lệnh cũ (`superseded`).
   - Lệnh đổi giá trị: chờ ACK `0.5 s`, retry tối đa `2` lần cùng `cmd_id` (xong trong `1.5 s < 2 s`).
   - Lệnh gia hạn lease: không chờ ACK, không retry, bỏ qua nếu đang có lệnh đổi giá trị, không làm trôi bảng `commands`.
+- **Phát hiện offline hai lớp:** Hub báo node `offline` sau `6 s` (3 × chu kỳ 2 s) qua topic `status`; gateway có watchdog dự phòng `8 s` (`offline_after_s`) phòng khi chính hub mất kết nối.
 - **Web Local (T10):** FastAPI + WebSocket ở cổng `8000`, hoạt động 100% offline.
-
+ 
 ## 2. Cấu trúc thư mục
-
+ 
 ```text
 gateway/
 ├─ app/
@@ -44,44 +45,99 @@ gateway/
 │  ├─ bus.py             # Event bus nội bộ (asyncio.Queue)
 │  ├─ storage.py         # SQLite WAL + tự migrate schema, sync_cursor, devices, device_state, config, commands
 │  ├─ mqtt_local.py      # Nhận site/+/telemetry|ack|status, hub LWT, lọc [-40, 60]°C, watchdog offline 8s
-│  ├─ control_engine.py  # Điều khiển quạt PWM tuyến tính + hysteresis + vòng gia hạn lease 2s
+│  ├─ control_engine.py  # Điều khiển quạt PWM tuyến tính + hysteresis + vòng gia hạn lease mỗi 2s
 │  ├─ dispatcher.py      # cmd_id từ epoch giây, hàng đợi 1 phần tử/node, preemption, retry 0.5s x 2
 │  ├─ cloud_bridge.py    # Gateway MQTT API (CoreIOT & ThingsBoard local)
 │  └─ sync.py            # Đẩy bù (temperature, humidity, fan_duty), RPC setTarget/setMode, chống echo Shared Attr
-├─ deploy/mosquitto.conf # Cấu hình Mosquitto mẫu (mở listener 1883)
-├─ tools/fake_node.py    # Công cụ giả lập ESP#2 Hub + node1 (chu kỳ 2s, lease/failsafe 50%)
+├─ deploy/
+│  ├─ mosquitto.conf     # Cấu hình Mosquitto (listener 1883, bắt buộc đăng nhập)
+│  └─ passwd             # File mật khẩu Mosquitto do bạn tự tạo (KHÔNG commit)
 ├─ tests/                # Bộ unit test (storage, control_engine, dispatcher, sync, api)
+├─ requirements.txt      # Thư viện chạy gateway (đã ghim phiên bản)
+├─ requirements-dev.txt  # Thêm pytest để chạy test
 ├─ config.example.yaml   # File cấu hình mẫu (commit)
 └─ config.yaml           # File cấu hình thật có token/password (KHÔNG commit)
 ```
-
-## 3. Cài đặt & chạy
-
-```powershell
+ 
+## 3. Cài đặt 
+ 
+Yêu cầu: **Python 3.11+**, **Mosquitto 2.x**. Chạy lệnh sau để vào thư mục `gateway/`:
+```bash
 cd gateway
+```
+ 
+### 3.1 Cài Mosquitto
+ 
+| Hệ điều hành | Lệnh |
+|---|---|
+| Windows | Tải bản cài từ [mosquitto.org/download](https://mosquitto.org/download/), thêm `C:\Program Files\Mosquitto` vào `PATH`, rồi **dừng service "Mosquitto Broker"** (Services → Stop, Startup type: Manual) để nó không chiếm cổng 1883 |
+| Ubuntu/Debian | `sudo apt install mosquitto mosquitto-clients` rồi `sudo systemctl disable --now mosquitto` |
+| macOS | `brew install mosquitto` |
+ 
+Gateway dùng Mosquitto chạy bằng tay với cấu hình riêng của dự án, không dùng service hệ thống.
+ 
+### 3.2 Môi trường Python
+ 
+```bash
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1      # Linux/macOS: source .venv/bin/activate
+```
+ 
+| Windows (PowerShell) | Linux / macOS |
+|---|---|
+| `.\.venv\Scripts\Activate.ps1` | `source .venv/bin/activate` |
+ 
+```bash
 pip install -r requirements.txt
-Copy-Item config.example.yaml config.yaml
 ```
-
-Điền `mqtt_local.password` và token của `coreiot` (hoặc chỉnh trực tiếp trên Web Local), sau đó chạy:
-
-```powershell
-cd gateway
+ 
+### 3.3 Cấu hình
+ 
+| Windows (PowerShell) | Linux / macOS |
+|---|---|
+| `Copy-Item config.example.yaml config.yaml` | `cp config.example.yaml config.yaml` |
+ 
+Tạo tài khoản Mosquitto cho gateway và hub:
+ 
+```bash
+mosquitto_passwd -c -b deploy/passwd gateway <mat-khau-gateway>
+mosquitto_passwd    -b deploy/passwd hub     <mat-khau-hub>
+```
+ 
+> **Lưu ý:** cờ `-c` tạo file mới và **ghi đè** file cũ, chỉ dùng cho tài khoản đầu tiên. Thêm tài khoản sau thì bỏ `-c`.
+ 
+Mở `config.yaml`, điền `mqtt_local.password` bằng `<mat-khau-gateway>`, nếu đặt tên tài khoản khác `gateway`, sửa luôn `mqtt_local.username` cho khớp. Hai cloud (`coreiot`, `tb_local`) mặc định tắt, chưa cần token.
+ 
+### 3.4 Chạy
+ 
+Mở terminal thứ 2 ở thư mục `gateway/` (thoát `.venv` (nếu có) bằng lệnh `deactivate`):
+ 
+```bash
+# Terminal 1: gateway
 python -m app.main
-# Hoặc chạy kèm giả lập node1 theo contract v0.3 ở terminal khác:
-python tools/fake_node.py --host 127.0.0.1 --port 1883 --username hub --password <pass>
+
+# Terminal 2: broker
+mosquitto -c deploy/mosquitto.conf -v
+
 ```
+ 
+## 4. Bước tiếp theo (tùy chọn)
+ 
+### 4.1 Phần cứng thật
+ 
+1. Nạp firmware cho ESP cảm biến + quạt và ESP#2 Hub.
+2. Cấu hình **Hub** trên Web Local của ESP#2: broker là IP LAN của máy chạy gateway (ví dụ `192.168.1.10` hoặc `10.28.128.10`), cổng `1883`, tài khoản `hub` / `<mat-khau-hub>`. `config.yaml` của gateway **giữ nguyên** `mqtt_local.host: 127.0.0.1`, vì gateway và Mosquitto chạy cùng một máy.
+3. Mở cổng `1883` trên firewall của máy gateway (và `8000` nếu muốn xem web từ điện thoại).
+ 
+### 4.2 CoreIOT (T15)
+ 
+1. Trên CoreIOT, tạo một device bật **Is gateway**, sao chép Access token.
+2. Trong `config.yaml`: `clouds[coreiot].enabled: true`, điền `token`. Có thể sửa trực tiếp trên Web Local, gateway tự kết nối lại.
+ 
+### 4.3 ThingsBoard tự host (N07)
+ 
+Chỉ bật sau khi CoreIOT chạy ổn. ThingsBoard local phải dùng cổng MQTT `1884` để không trùng Mosquitto (`1883`). Điền token vào `clouds[tb_local]` và bật `enabled: true`.
 
-Chạy bộ kiểm thử đơn vị:
-
-```powershell
-cd gateway
-pytest -v
-```
-
-## 4. Giao diện Web Local (T10) & API
+## 5. Giao diện Web Local (T10) & API
 
 Mở trình duyệt tại **`http://127.0.0.1:8000`** (hoặc `http://<IP_GATEWAY>:8000`):
 
@@ -102,3 +158,14 @@ Mở trình duyệt tại **`http://127.0.0.1:8000`** (hoặc `http://<IP_GATEWA
 | `PUT /api/clouds/{name}` | Cập nhật cấu hình cloud và kết nối lại |
 | `PUT /api/mqtt_local` | Cập nhật cấu hình Mosquitto local và kết nối lại |
 | `GET /api/commands?limit=30` | Truy vấn lịch sử lệnh đổi giá trị gần nhất |
+
+## 6. Xử lý sự cố
+ 
+| Hiện tượng | Nguyên nhân thường gặp |
+|---|---|
+| `mosquitto: command not found` (Windows) | Chưa thêm `C:\Program Files\mosquitto` vào `PATH` |
+| `Address already in use` / `Only one usage of each socket address` | Service Mosquitto hệ thống vẫn chạy và chiếm cổng 1883 (mục 3.1) |
+| Mosquitto báo không đọc được `deploy/passwd` | Chạy `mosquitto` ngoài thư mục `gateway/`, hoặc chưa tạo file mật khẩu (mục 3.3) |
+| Gateway hoặc `fake_node` báo `Not authorized` | Sai mật khẩu, hoặc tạo tài khoản thứ hai bằng `-c` làm mất tài khoản đầu |
+| `Activate.ps1 cannot be loaded` (Windows) | Chạy một lần: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| `node1` luôn Offline | `fake_node.py` (hoặc hub thật) chưa chạy, hoặc sai tài khoản `hub` |

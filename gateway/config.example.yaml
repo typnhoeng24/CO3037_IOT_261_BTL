@@ -6,7 +6,7 @@ mqtt_local:
 
 clouds:
   - name: coreiot
-    enabled: true
+    enabled: false
     host: app.coreiot.io    # server CoreIOT (mục 2.3)
     port: 1883              # cổng MQTT CoreIOT (1883 hoặc 8883 nếu dùng TLS)
     token: CHANGE_ME        # Access token của device iot-gateway (bật Is gateway)

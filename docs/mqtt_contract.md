@@ -1,7 +1,6 @@
 # MQTT contract — Firmware (B) ↔ Gateway (A)
 
-Phiên bản: 0.3 (07/12/2026) · Nguồn quyết định: `team_agreements_071226_v2`, mục 1.
-File này và `team_agreements` trao đổi qua kênh riêng của nhóm, không đưa lên GitHub. Mọi thay đổi: sửa file này trước, A và B cùng xác nhận rồi mới sửa code.
+Phiên bản: 0.3 (07/12/2026) · Nguồn quyết định: `team_agreement` mục 1, trao đổi qua kênh riêng, không đưa lên GitHub. Mọi thay đổi: sửa file này trước, A và B cùng xác nhận rồi mới sửa code.
 
 > **Chưa chốt:** cơ chế dò kênh WiFi (mục 1.10). (Mục 1.2 đã chốt theo bảng topic & payload bên dưới.)
 > **Tạm hoãn, đang cân nhắc:** trạng thái `sensor_err` (các chỗ đánh dấu *[hoãn]*).
