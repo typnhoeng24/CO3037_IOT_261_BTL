@@ -3,7 +3,7 @@
 ModbusMaster node;
 
 void sensor_RS485_task(void* pvParameters) {
-  // Initialize UART1 on D4 (RX, GPIO7) and D3 (TX, GPIO6) — datasheet: 8 data bits, no parity, 1 stop bit
+  // Initialize UART on D0 (RX, GPIO44) and D1 (TX, GPIO43) — datasheet: 8 data bits, no parity, 1 stop bit
   Serial1.begin(BAUD_RATE, SERIAL_8N1, RS485_RX_PIN, RS485_TX_PIN);
 
   // Bind ModbusMaster to Slave ID (datasheet default address = 0x01) over Serial1

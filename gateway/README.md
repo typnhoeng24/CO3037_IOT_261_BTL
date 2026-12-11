@@ -6,16 +6,18 @@ Giao thức tuân thủ `docs/mqtt_contract.md` **v0.3** và `team_agreements_07
 ## 1. Kiến trúc tổng quan
 
 ```text
-ESP Sensor (SHT40 + Quạt PWM) ──(ESP-NOW)──▶ ESP#2 Hub ──(MQTT :1883)──▶ Mosquitto (mqtt_local)
-                                                                                │
-                                                                                ▼
-                                                                         Gateway Python
-                                                               ┌────────────────┼────────────────┐
-                                                               ▼                ▼                ▼
-                                                          SQLite WAL       Web Local        Cloud Bridge
-                                                       (sync_cursor)     (FastAPI :8000)   (2 đích độc lập)
-                                                                                           ├─ CoreIOT (T15)
-                                                                                           └─ ThingsBoard local (N07)
+ESP Sensor (SHT40 + Quạt PWM) ──(ESP-NOW)──▶ ESP#2 Hub
+                                                  │
+                                            (MQTT :1883)
+                                                  │
+                                                  ▼
+                          Gateway Python ◀── Mosquitto (mqtt_local)
+                ┌────────────────┼────────────────┐
+                ▼                ▼                ▼
+            SQLite WAL       Web Local        Cloud Bridge
+          (sync_cursor)     (FastAPI :8000)   (2 đích độc lập)
+                                                  ├─ CoreIOT (T15)
+                                                  └─ ThingsBoard local (N07)
 ```
 
 - **Store-and-forward qua SQLite (WAL):** Mọi telemetry (`reading_id`, `temperature`, `humidity`, `applied_value`, `state`, `ts` gốc epoch ms) được lưu vào `data/gateway.db` trước; mỗi cloud có con trỏ `sync_cursor` riêng nên mất Internet không ảnh hưởng điều khiển local hay cloud còn lại.
