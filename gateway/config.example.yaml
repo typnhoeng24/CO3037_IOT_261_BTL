@@ -1,0 +1,61 @@
+mqtt_local:
+  host: 127.0.0.1
+  port: 1883
+  username: gateway
+  password: CHANGE_ME
+
+clouds:
+  - name: coreiot
+    enabled: true
+    host: app.coreiot.io    # server CoreIOT (mục 2.3)
+    port: 1883              # cổng MQTT CoreIOT (1883 hoặc 8883 nếu dùng TLS)
+    token: CHANGE_ME        # Access token của device iot-gateway (bật Is gateway)
+    tls: false
+    sync_config: true       # nguồn chuẩn cho Shared Attributes (mục 2.6)
+
+  - name: tb_local
+    enabled: false          # N07: bật sau khi CoreIOT (T15) chạy ổn (mục 8.2)
+    host: 127.0.0.1
+    port: 1884              # khác cổng 1883 của Mosquitto local
+    token: CHANGE_ME
+    tls: false
+    sync_config: false      # chỉ phản chiếu dữ liệu & nhận RPC
+
+nodes:
+  - node_id: node1
+    offline_after_s: 8      # dự phòng sau ngưỡng 6s (3 x chu kỳ 2s) của hub
+
+targets:                    # bảng target theo mqtt_contract.md v0.3 mục 1.4 & 2.9
+  1: fan_duty               # quạt mini PWM (0-100%) trên node1
+
+defaults:                   # dùng khi cloud chưa gửi Shared Attributes (mục 2.5)
+  mode: auto                # auto | manual
+  ctrl_t_on: 28.0           # °C: bắt đầu bật quạt
+  ctrl_t_max: 34.0          # °C: quạt chạy 100%
+  ctrl_hyst: 1.0            # °C: tắt quạt khi T <= ctrl_t_on - ctrl_hyst
+
+control:
+  lease_interval_s: 2.0     # gửi gia hạn lease mỗi 2s (mục 1.6b)
+  ttl_s: 6                  # thời hạn lease gửi kèm trong CMD (3 x chu kỳ 2s)
+  min_duty: 50              # % khởi động tối thiểu (tương đương FAILSAFE_DUTY)
+  duty_step: 5              # làm tròn bước 5% để tránh đổi mức liên tục
+  primary_target: 1         # target quạt chính
+
+dispatcher:
+  ack_timeout_s: 0.5        # chờ ACK 0.5s cho lệnh đổi giá trị (mục 1.6)
+  max_retries: 2            # tối đa 2 lần thử lại -> xong trong 1.5s < chu kỳ 2s
+  default_ttl_s: 6
+
+sync:
+  batch_size: 200
+  idle_sleep_s: 1.0
+  heartbeat_s: 10
+  retention_days: 0         # >0 để tự động dọn telemetry đã đồng bộ mọi cloud và cũ hơn N ngày
+
+storage:
+  db_path: data/gateway.db
+
+api:
+  enabled: true
+  host: 0.0.0.0
+  port: 8000

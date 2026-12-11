@@ -3,3 +3,13 @@
 **/.vscode/c_cpp_properties.json
 **/.vscode/launch.json
 **/.vscode/ipch
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+gateway/config.yaml
+gateway/data/*
+!gateway/data/.gitkeep
+
