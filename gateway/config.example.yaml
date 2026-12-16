@@ -5,7 +5,7 @@ mqtt_local:
   password: CHANGE_ME
 
 clouds:
-  - name: coreiot
+  - name: Core IoT
     enabled: false
     host: app.coreiot.io    # server CoreIOT (mục 2.3)
     port: 1883              # cổng MQTT CoreIOT (1883 hoặc 8883 nếu dùng TLS)
@@ -13,7 +13,7 @@ clouds:
     tls: false
     sync_config: true       # nguồn chuẩn cho Shared Attributes (mục 2.6)
 
-  - name: tb_local
+  - name: ThingsBoard
     enabled: false          # N07: bật sau khi CoreIOT (T15) chạy ổn (mục 8.2)
     host: 127.0.0.1
     port: 1884              # khác cổng 1883 của Mosquitto local
