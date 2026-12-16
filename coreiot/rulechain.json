@@ -1,0 +1,398 @@
+{
+  "ruleChain": {
+    "name": "IoT-Sensor-Node Rule Chain",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": ""
+    }
+  },
+  "metadata": {
+    "version": 6,
+    "firstNodeIndex": 2,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save Timeseries",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          }
+        },
+        "additionalInfo": {
+          "layoutX": 1086,
+          "layoutY": 268
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save Attributes",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "layoutX": 1000,
+          "layoutY": 167
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Message Type Switch",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "layoutX": 392,
+          "layoutY": 309
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbLogNode",
+        "name": "Log RPC from Device",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "layoutX": 1011,
+          "layoutY": 415
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbLogNode",
+        "name": "Log Other",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);",
+          "tbelScript": "return '\\nIncoming message:\\n' + JSON.stringify(msg) + '\\nIncoming metadata:\\n' + JSON.stringify(metadata);"
+        },
+        "additionalInfo": {
+          "layoutX": 1000,
+          "layoutY": 533
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC Call Request",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "layoutX": 1000,
+          "layoutY": 661
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.profile.TbDeviceProfileNode",
+        "name": "Device Profile Node",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "persistAlarmRulesState": false,
+          "fetchAlarmRulesStateOnStart": false
+        },
+        "additionalInfo": {
+          "description": "Process incoming messages from devices with the alarm rules defined in the device profile. Dispatch all incoming messages with \"Success\" relation type.",
+          "layoutX": 1358,
+          "layoutY": 405
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Calculate Heat Index",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "// RuleChain T12 - Script Transformation Node: Tính chỉ số nóng bức heat_index (°C)\r\n// Input:  msg.temperature (°C), msg.humidity (%)\r\n// Output: Bổ sung msg.heat_index (°C, làm tròn 2 chữ số thập phân) nếu đủ dữ liệu hợp lệ\r\n\r\nif (msg != null && msg.temperature != null && msg.humidity != null) {\r\n    var t = parseFloat(msg.temperature);\r\n    var rh = parseFloat(msg.humidity);\r\n\r\n    if (t != null && rh != null && !Double.isNaN(t) && !Double.isNaN(rh)) {\r\n        // Vùng mát (< 27°C) hoặc khô (< 40%): trả về nhiệt độ thực tế để tránh sai số ngoại suy\r\n        if (t < 27.0 || rh < 40.0) {\r\n            msg.heat_index = Math.round(t * 100.0) / 100.0;\r\n        } else {\r\n            // Đổi °C -> °F và áp dụng phương trình hồi quy NOAA Rothfusz\r\n            var tf = t * 9.0 / 5.0 + 32.0;\r\n            var hiF = -42.379\r\n                + 2.04901523 * tf\r\n                + 10.14333127 * rh\r\n                - 0.22475541 * tf * rh\r\n                - 0.00683783 * tf * tf\r\n                - 0.05481717 * rh * rh\r\n                + 0.00122874 * tf * tf * rh\r\n                + 0.00085282 * tf * rh * rh\r\n                - 0.00000199 * tf * tf * rh * rh;\r\n\r\n            // Hiệu chỉnh NOAA cho vùng độ ẩm rất thấp (< 13%) hoặc rất cao (> 85%)\r\n            if (rh < 13.0 && tf >= 80.0 && tf <= 112.0) {\r\n                hiF = hiF - ((13.0 - rh) / 4.0) * Math.sqrt((17.0 - Math.abs(tf - 95.0)) / 17.0);\r\n            } else if (rh > 85.0 && tf >= 80.0 && tf <= 87.0) {\r\n                hiF = hiF + ((rh - 85.0) / 10.0) * ((87.0 - tf) / 5.0);\r\n            }\r\n\r\n            // Đổi ngược °F -> °C và làm tròn 2 chữ số thập phân\r\n            var hiC = (hiF - 32.0) * 5.0 / 9.0;\r\n            msg.heat_index = Math.round(hiC * 100.0) / 100.0;\r\n        }\r\n    }\r\n}\r\n\r\nreturn {msg: msg, metadata: metadata, msgType: msgType};\r\n"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 786,
+          "layoutY": 290
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Filter Realtime 2m",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "// RuleChain T12 - Script Filter Node: Lọc bản tin telemetry thời gian thực\r\n// Trả về true nếu bản tin mới (now - ts <= 120000 ms = 2 phút) -> cho đi tiếp vào Device Profile (Alarm)\r\n// Trả về false nếu là bản tin đẩy bù (backfill > 2 phút) -> chặn kích hoạt Alarm/Notification\r\n\r\nvar MAX_DELAY_MS = 120000;\r\n\r\nif (metadata == null || metadata.ts == null) {\r\n    // Thiếu metadata.ts: coi là dữ liệu thời gian thực để không làm rơi gói tin hợp lệ\r\n    return true;\r\n}\r\n\r\nvar msgTs = parseLong(metadata.ts);\r\nif (msgTs == null) {\r\n    return true;\r\n}\r\n\r\nvar nowMs = Date.now();\r\nreturn (nowMs - msgTs) <= MAX_DELAY_MS;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1089,
+          "layoutY": 352
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Filter Applied Sync",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "// RuleChain T12 - Script Filter Node: Lọc bản tin Client Attributes có cấu hình đồng bộ ngược\r\n// Trả về true nếu msg chứa ít nhất 1 trong 4 khóa applied_* do Gateway gửi lên\r\n\r\nif (msg == null) {\r\n    return false;\r\n}\r\n\r\nreturn msg.applied_mode != null\r\n    || msg.applied_ctrl_t_on != null\r\n    || msg.applied_ctrl_t_max != null\r\n    || msg.applied_ctrl_hyst != null;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 495,
+          "layoutY": 487
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Map Applied to Shared",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "// RuleChain T12 - Script Transformation Node: Cắt tiền tố applied_ để ghi vào Shared Attributes\r\n// Chỉ giữ lại 4 khóa cấu hình điều khiển hợp lệ; tuyệt đối không copy fan_duty, node_state, status\r\n\r\nvar newMsg = {};\r\n\r\nif (msg != null) {\r\n    if (msg.applied_mode != null) {\r\n        newMsg.mode = msg.applied_mode;\r\n    }\r\n    if (msg.applied_ctrl_t_on != null) {\r\n        newMsg.ctrl_t_on = msg.applied_ctrl_t_on;\r\n    }\r\n    if (msg.applied_ctrl_t_max != null) {\r\n        newMsg.ctrl_t_max = msg.applied_ctrl_t_max;\r\n    }\r\n    if (msg.applied_ctrl_hyst != null) {\r\n        newMsg.ctrl_hyst = msg.applied_ctrl_hyst;\r\n    }\r\n}\r\n\r\nreturn {msg: newMsg, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 708,
+          "layoutY": 614
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save Shared Attributes",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SHARED_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": false
+        },
+        "additionalInfo": {
+          "description": null,
+          "layoutX": 961,
+          "layoutY": 745
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Has Status Key",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "return msg != null && msg.status != null;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 188,
+          "layoutY": 725
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Is Offline",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "return msg.status == \"offline\";"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 457,
+          "layoutY": 724
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create Node Offline Alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    delete metadata.prevAlarmDetails;\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    metadata.remove('prevAlarmDetails');\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "Node Offline",
+          "severity": "CRITICAL",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 707,
+          "layoutY": 793
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear Node Offline Alarm",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    delete metadata.prevAlarmDetails;\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    metadata.remove('prevAlarmDetails');\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmType": "Node Offline"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 698,
+          "layoutY": 884
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 2,
+        "toIndex": 1,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "RPC Request from Device"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 4,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 5,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 7,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 9,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 12,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 0,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 6,
+        "type": "True"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 10,
+        "type": "True"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "True"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "True"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 15,
+        "type": "False"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
