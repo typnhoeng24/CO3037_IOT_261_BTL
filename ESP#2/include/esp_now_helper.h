@@ -24,6 +24,9 @@ void initEspNow();
 // Forward one CMD to its node. Stateless: no dedup, no retry (contract §1, §6).
 esp_err_t espnowSendCmd(const cmd_pkt_t &cmd);
 
+// In kết quả MAC-level delivery của CMD từ ngữ cảnh task (tránh gọi Serial trong WiFi callback)
+void espnowLogPendingDelivery();
+
 // Call periodically (e.g. every 500 ms) from the MQTT task.
 // Invokes onChange(id, online) only when a node's online state flips (1.7).
 void espnowPollNodeStatus(void (*onChange)(uint8_t id, bool online));

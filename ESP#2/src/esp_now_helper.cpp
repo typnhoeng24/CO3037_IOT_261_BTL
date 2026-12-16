@@ -15,6 +15,7 @@ typedef struct {
 
 static node_entry_t nodes[MAX_NODES + 1];   // index = node id, [0] unused
 static portMUX_TYPE espNowMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile int8_t s_lastCmdDelivery = -1;  // -1: none, 0: fail, 1: ok
 
 void readMacAddress() {
   esp_err_t ret = esp_wifi_get_mac(WIFI_IF_STA, baseMac);
@@ -27,11 +28,17 @@ void readMacAddress() {
   }
 }
 
-// ---------- Callbacks (WiFi task: keep short) ----------
+// ---------- Callbacks (WiFi task: keep short, no Serial/mutex blocking) ----------
 static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
-  // MAC-level result of the last CMD: tells "node did not hear it" apart from "never sent"
+  s_lastCmdDelivery = (status == ESP_NOW_SEND_SUCCESS) ? 1 : 0;
+}
+
+void espnowLogPendingDelivery() {
+  int8_t st = s_lastCmdDelivery;
+  if (st < 0) return;
+  s_lastCmdDelivery = -1;
   Serial.printf("[ESP-NOW] CMD delivery: %s\n",
-                status == ESP_NOW_SEND_SUCCESS ? "OK" : "FAIL (node off-channel or off)");
+                st == 1 ? "OK" : "FAIL (node off-channel or off)");
 }
 
 static void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {

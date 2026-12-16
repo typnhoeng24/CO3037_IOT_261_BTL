@@ -23,6 +23,11 @@ void internet_task(void *pvParameters)
 
 void setup() {
   xBinarySemaphoreInternet = xSemaphoreCreateBinary();
+#if ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+  // Tránh HWCDC::write() block 2s/lần khi cắm USB vào PC mà không mở Serial Monitor
+  Serial.setTxBufferSize(2048);
+  Serial.setTxTimeoutMs(0);
+#endif
   Serial.begin(115200);
   delay(1000);
 

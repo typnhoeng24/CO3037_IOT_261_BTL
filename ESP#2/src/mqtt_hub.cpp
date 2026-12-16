@@ -307,6 +307,12 @@ void mqtt_hub_loop() {
   g_mqttConnected = true;
   g_mqttState = mqttClient.state();
   mqttClient.loop();
+  // Xả tối đa 8 gói MQTT đến trong cùng chu kỳ để lệnh CMD không bị tồn đọng
+  for (uint8_t i = 0; i < 8 && mqttClient.connected() && espWifiClient.available() > 0; i++) {
+    mqttClient.loop();
+  }
+
+  espnowLogPendingDelivery();
 
   // Cập nhật trạng thái online/offline của node (6s timeout theo mục 1.7)
   if (now - lastStatusPollMs >= 250) {
