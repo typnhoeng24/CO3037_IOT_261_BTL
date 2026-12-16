@@ -126,6 +126,12 @@ class GatewayRuntime:
         if t.sync_config:
             await request_node_configs(t, self._node_ids())
 
+    def _on_cloud_status_change(self, t: CloudTarget, connected: bool) -> None:
+        self.bus.publish(
+            "connection_status",
+            {"source": f"cloud:{t.name}", "connected": connected},
+        )
+
     def _start_cloud_from_cfg(self, c_cfg: dict[str, Any]) -> None:
         name = str(c_cfg["name"])
         if not c_cfg.get("enabled", True):
@@ -150,6 +156,8 @@ class GatewayRuntime:
             on_rpc=self._on_rpc,
             on_shared_attributes=self._on_attrs,
             on_connected=self._on_connected,
+            on_status_change=self._on_cloud_status_change,
+            keepalive=c_cfg.get("keepalive"),
         )
         for nid in self._node_ids():
             target.declare_node(nid)
@@ -465,6 +473,10 @@ class GatewayRuntime:
         save_config(self.cfg, self.save_path)
         await self._stop_cloud(name)
         self._start_cloud_from_cfg(c_cfg)
+        self.bus.publish(
+            "connection_status",
+            {"source": f"cloud:{name}", "connected": False},
+        )
         return {"name": name, "reconnected": name in self._cloud_by_name}
 
     def update_mqtt_local(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -494,4 +506,8 @@ class GatewayRuntime:
         self.dispatcher.mqtt = new_mqtt
         if self.connect_brokers:
             self.mqtt_local.start()
+        self.bus.publish(
+            "connection_status",
+            {"source": "mqtt_local", "connected": False},
+        )
         return {"host": mqtt_cfg["host"], "port": mqtt_cfg["port"]}

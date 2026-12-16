@@ -122,6 +122,7 @@ def create_app(runtime: GatewayRuntime) -> FastAPI:
         tel_q = runtime.bus.subscribe("telemetry", maxsize=100)
         status_q = runtime.bus.subscribe("node_status", maxsize=100)
         state_q = runtime.bus.subscribe("actuator_state", maxsize=100)
+        conn_q = runtime.bus.subscribe("connection_status", maxsize=100)
         try:
             await ws.send_json({"type": "snapshot", "data": runtime.get_snapshot()})
             while True:
@@ -129,6 +130,7 @@ def create_app(runtime: GatewayRuntime) -> FastAPI:
                     asyncio.create_task(tel_q.get()),
                     asyncio.create_task(status_q.get()),
                     asyncio.create_task(state_q.get()),
+                    asyncio.create_task(conn_q.get()),
                 ]
                 done, pending = await asyncio.wait(
                     waiters, timeout=2.0, return_when=asyncio.FIRST_COMPLETED
@@ -144,6 +146,7 @@ def create_app(runtime: GatewayRuntime) -> FastAPI:
             runtime.bus.unsubscribe("telemetry", tel_q)
             runtime.bus.unsubscribe("node_status", status_q)
             runtime.bus.unsubscribe("actuator_state", state_q)
+            runtime.bus.unsubscribe("connection_status", conn_q)
 
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
