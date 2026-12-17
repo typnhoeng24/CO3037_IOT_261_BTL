@@ -55,16 +55,32 @@ gateway/
 ├─ tests/                # Bộ unit test (storage, control_engine, dispatcher, sync, api)
 ├─ requirements.txt      # Thư viện chạy gateway (đã ghim phiên bản)
 ├─ requirements-dev.txt  # Thêm pytest để chạy test
+├─ deploy_local.py       # Script wizard tự cài đặt, cấu hình broker & khởi chạy gateway
 ├─ config.example.yaml   # File cấu hình mẫu (commit)
 └─ config.yaml           # File cấu hình thật có token/password (KHÔNG commit)
 ```
  
 ## 3. Cài đặt 
  
-Yêu cầu: **Python 3.11+**, **Mosquitto 2.x**. Chạy lệnh sau để vào thư mục `gateway/`:
+Yêu cầu: **Python 3.11+**, **Mosquitto 2.x** (nếu chạy broker cục bộ trên máy). Chạy lệnh sau để vào thư mục `gateway/`:
 ```bash
 cd gateway
 ```
+
+### 3.0 Triển khai nhanh bằng script tương tác (Khuyên dùng)
+
+Chạy script wizard tự động tạo `.venv`, cài thư viện, cho chọn **chạy Mosquitto cục bộ** (tự tạo hoặc giữ nguyên/thêm tài khoản vào `deploy/passwd`, tự sinh cấu hình broker) hoặc **dùng MQTT Broker ngoài**, sinh `config.yaml` và khởi chạy toàn bộ:
+
+```bash
+python deploy_local.py
+```
+
+Khi chạy lại sau lần đầu, script tự nhận diện cấu hình cũ để chọn **Khởi chạy ngay** hoặc **Cấu hình lại** (không bắt tạo lại `deploy/passwd` nếu không cần). Các cờ hữu ích:
+- `python deploy_local.py --start-only` — chạy lại nhanh theo cấu hình đã triển khai trước đó, không hỏi menu.
+- `python deploy_local.py --setup-only` — chỉ cài đặt và tạo file cấu hình, chưa khởi chạy.
+- `python deploy_local.py --skip-install` — bỏ qua bước cài đặt `pip`.
+
+Nếu muốn cài đặt thủ công từng bước, xem mục 3.1 – 3.4 bên dưới.
  
 ### 3.1 Cài Mosquitto
  
