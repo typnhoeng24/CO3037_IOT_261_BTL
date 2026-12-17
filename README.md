@@ -115,3 +115,62 @@ python -m app.main
   - **Port:** `1883` (hoặc cổng đã cấu hình).
   - **Username / Password:** tài khoản `hub` vừa tạo (để trống nếu bật `allow_anonymous`).
 - **Bật đồng bộ Cloud (tùy chọn):** cấu hình trực tiếp trên Web Local (hoặc trong `gateway/config.yaml`) mục `coreiot` / `tb_local` (`tb_local` dùng cổng MQTT `1884` để không trùng Mosquitto `1883`).
+
+---
+
+## 5. Hướng dẫn nạp Firmware cho Hub và Node
+
+### Yêu cầu
+- **VS Code** kèm extension **PlatformIO IDE** (hoặc **PlatformIO CLI** `pio`).
+- **2 board Yolo:UNO (ESP32-S3)** — 1 mạch làm **Hub (`ESP#2/`)**, 1 mạch làm **Node (thư mục gốc `./`)**.
+- Cấu hình board `yolo_uno` đã được kèm sẵn trong thư mục `boards/` của cả hai project.
+
+> **Lưu ý thứ tự:** Luôn nạp **ESP#2 Hub trước** để lấy địa chỉ MAC của Hub trên Serial Monitor, sau đó cập nhật địa chỉ MAC đó vào code Node rồi mới nạp cho mạch Node.
+
+### 5.1 Nạp firmware cho ESP#2 Hub (`ESP#2/`)
+
+1. Mở thư mục `ESP#2/` bằng VS Code (PlatformIO) và nhấn **Upload**, hoặc chạy bằng CLI:
+   ```bash
+   cd ESP#2
+   pio run -t upload
+   ```
+2. Mở **Serial Monitor** ở tốc độ **`115200` baud** (nhấn nút Reset nếu cần) và ghi lại địa chỉ MAC in ra lúc khởi động:
+   ```text
+   [DEFAULT] ESP32 Board MAC Address: xx:xx:xx:xx:xx:xx
+   ```
+3. Kết nối vào Wi-Fi SoftAP **`ESP32-TRIPLE-H`** (mật khẩu **`12345678`**), mở **`http://192.168.4.1/settings`** để nhập Wi-Fi router và thông số MQTT Broker như mục 4 (cấu hình được lưu vào NVS, giữ lại sau khi mất điện; nhấn nút **BOOT** nếu cần bật lại SoftAP). Có thể bật tùy chọn `sim_node1` trên trang `/settings` để kiểm thử khi chưa có mạch Node thật.
+
+### 5.2 Nạp firmware cho ESP Node (thư mục gốc `./`)
+
+1. Mở [src/global.cpp](src/global.cpp), sửa `broadcastAddress[]` thành **địa chỉ MAC của ESP#2 Hub** vừa lấy ở mục 5.1:
+   ```cpp
+   uint8_t broadcastAddress[] = {0x10, 0x20, 0xba, 0x06, 0x57, 0xc8}; // đổi sang MAC của Hub
+   ```
+2. *(Nếu triển khai nhiều Node)* Đổi `#define BOARD_ID` trong [include/esp_now_helper.h](include/esp_now_helper.h) (`1` → `node1`, `2` → `node2`, ...).
+3. **Chọn cảm biến** trong [src/main.cpp](src/main.cpp):
+   - Mặc định đang bật `sensor_sim_task` (giả lập nhiệt độ/độ ẩm).
+   - Khi gắn cảm biến **SHT RS485 (Modbus-RTU)** thật, bỏ comment `sensor_RS485_task` và comment `sensor_sim_task`.
+4. **Chân kết nối mặc định trên Node:**
+   - **Quạt PWM (`FAN_PIN`):** `GPIO 8` ([include/esp_now_helper.h](include/esp_now_helper.h)).
+   - **RS485 Modbus-RTU:** `RX = GPIO 44 (D0)`, `TX = GPIO 43 (D1)` ([include/sensor_RS485.h](include/sensor_RS485.h)).
+5. Mở **thư mục gốc repo** bằng VS Code (PlatformIO) và nhấn **Upload**, hoặc chạy bằng CLI từ thư mục gốc:
+   ```bash
+   pio run -t upload
+   ```
+6. Mở **Serial Monitor** ở tốc độ **`115200` baud** để kiểm tra. Node sẽ tự quét Wi-Fi `ESP32-TRIPLE-H` để đồng bộ kênh ESP-NOW với Hub và gửi telemetry mỗi 2 giây.
+
+---
+
+## 6. Triển khai ThingsBoard tự host (Docker — N07)
+
+Để tự triển khai **ThingsBoard Community Edition** bằng Docker trên máy cá nhân, xem và làm theo hướng dẫn chính thức của ThingsBoard tương ứng với hệ điều hành:
+
+- **Linux / macOS:** https://thingsboard.io/docs/installation/docker/
+- **Windows:** https://thingsboard.io/docs/installation/docker-windows/
+
+### Lưu ý khi kết nối với Gateway trong repo này
+1. **Tránh xung đột cổng MQTT `1883` giữa Mosquitto và ThingsBoard:** Cả Mosquitto local và ThingsBoard đều mặc định dùng cổng **`1883`**. Khi chạy cả hai trên cùng một máy, bạn có thể đổi cổng của **1 trong 2** dịch vụ (và giữ nguyên hoặc chọn cổng khác cho dịch vụ còn lại), miễn sao hai cổng khác nhau và khớp với cấu hình:
+   - **Cách A — Đổi cổng ThingsBoard :** Giữ Mosquitto ở cổng `1883`; khi chạy Docker (hoặc trong `docker-compose.yml`), map cổng MQTT của ThingsBoard thành **`1884:1883`** rồi đặt `tb_local.port = 1884` trên Gateway.
+   - **Cách B — Đổi cổng Mosquitto:** Giữ ThingsBoard ở cổng `1883:1883`; đổi cổng Mosquitto sang cổng khác (ví dụ `1884` qua `deploy_local.py` hoặc `gateway/deploy/mosquitto.conf`), sau đó cập nhật khớp cổng đó ở `mqtt_local.port` trên Gateway, trang `/settings` của ESP#2 Hub và Firewall (lúc này `tb_local.port` để `1883`).
+2. **Tạo Gateway Device trên ThingsBoard:** Mở giao diện ThingsBoard → **Devices** → tạo device mới và bật **Is gateway** → sao chép **Access token**.
+3. **Bật `tb_local` trên Gateway:** Cấu hình trực tiếp trên Web Local Gateway (`http://127.0.0.1:8000`) hoặc trong `gateway/config.yaml` với `enabled: true`, `host: 127.0.0.1`, `port` đúng với cổng MQTT của ThingsBoard (`1884` theo Cách A hoặc `1883` theo Cách B), và `token` vừa sao chép.
