@@ -1,4 +1,4 @@
-# CO3037_IOT_261_BTL: QUẠT THÔNG MINH
+# CO3037_IOT_261_BTL: Hệ thống giám sát nhiệt – ẩm và điều khiển quạt thông minh
 
 Hướng dẫn triển khai nhanh **IoT Local Gateway** trên máy cá nhân (Windows / Linux / macOS).
 
