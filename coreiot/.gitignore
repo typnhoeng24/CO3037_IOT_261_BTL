@@ -1,0 +1,16 @@
+# Environment & secrets (never commit Access Tokens)
+.env
+*.env
+!.env.example
+
+# Python cache & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs & temporary files
+*.log
+*.tmp
