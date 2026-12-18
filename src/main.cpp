@@ -37,8 +37,8 @@ void setup() {
 
   if (!initEspNowNode()) return;     // WiFi STA, fan PWM, channel scan, ESP-NOW, peer
 
-  //xTaskCreate(sensor_RS485_task, "rs485", 4096, NULL, 1, NULL);
-  xTaskCreate(sensor_sim_task,   "sensor", 4096, NULL, 1, NULL);
+  //xTaskCreate(sensor_sim_task,   "sensor", 4096, NULL, 1, NULL);
+  xTaskCreatePinnedToCore(sensor_RS485_task, "rs485", MODBUS_TASK_STACK_SIZE, NULL, MODBUS_TASK_PRIORITY, NULL, MODBUS_CORE);
   xTaskCreatePinnedToCore(cmd_task,     "cmd",     CMD_TASK_STACK_SIZE,    NULL, CMD_TASK_PRIORITY,    NULL, ESPNOW_CORE);
   xTaskCreatePinnedToCore(esp_now_task, "espnow",  ESPNOW_TASK_STACK_SIZE, NULL, ESPNOW_TASK_PRIORITY, NULL, ESPNOW_CORE);
 }

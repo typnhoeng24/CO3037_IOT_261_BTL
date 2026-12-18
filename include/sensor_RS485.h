@@ -13,6 +13,7 @@
 #define MODBUS_TASK_STACK_SIZE 4096
 #define MODBUS_TASK_PRIORITY   2
 #define POLL_INTERVAL_MS       2000
+#define MODBUS_CORE            1
 
 #include "global.h"
 #include "ModbusMaster.h"
