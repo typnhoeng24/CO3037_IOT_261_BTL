@@ -118,29 +118,36 @@ python -m app.main
 
 ---
 
-## 5. Hướng dẫn nạp Firmware cho Hub và Node
+## 5. Hướng dẫn build & nạp Firmware cho Hub và Node
 
 ### Yêu cầu
 - **VS Code** kèm extension **PlatformIO IDE** (hoặc **PlatformIO CLI** `pio`).
 - **2 board Yolo:UNO (ESP32-S3)** — 1 mạch làm **Hub (`ESP#2/`)**, 1 mạch làm **Node (thư mục gốc `./`)**.
-- Cấu hình board `yolo_uno` đã được kèm sẵn trong thư mục `boards/` của cả hai project.
+- Cấu hình board `yolo_uno` (`[env:yolo_uno]`) đã có sẵn trong thư mục `boards/` của cả hai project. Ở lần **build đầu tiên**, PlatformIO sẽ tự động tải toolchain `espressif32` và các thư viện trong `lib_deps` (cần có Internet).
 
-> **Lưu ý thứ tự:** Luôn nạp **ESP#2 Hub trước** để lấy địa chỉ MAC của Hub trên Serial Monitor, sau đó cập nhật địa chỉ MAC đó vào code Node rồi mới nạp cho mạch Node.
+> **Lưu ý thứ tự:** Luôn build & nạp **ESP#2 Hub trước** để lấy địa chỉ MAC của Hub trên Serial Monitor, sau đó cập nhật địa chỉ MAC đó vào code Node rồi mới build & nạp cho mạch Node.
 
-### 5.1 Nạp firmware cho ESP#2 Hub (`ESP#2/`)
+### 5.1 Build & nạp firmware cho ESP#2 Hub (`ESP#2/`)
 
-1. Mở thư mục `ESP#2/` bằng VS Code (PlatformIO) và nhấn **Upload**, hoặc chạy bằng CLI:
+1. **Build firmware:** Mở thư mục `ESP#2/` bằng VS Code (PlatformIO) và nhấn **Build** (biểu tượng `✓` trên thanh trạng thái), hoặc chạy bằng CLI:
    ```bash
    cd ESP#2
-   pio run -t upload
+   pio run
    ```
-2. Mở **Serial Monitor** ở tốc độ **`115200` baud** (nhấn nút Reset nếu cần) và ghi lại địa chỉ MAC in ra lúc khởi động:
+   *(Lệnh trên biên dịch ra `ESP#2/.pio/build/yolo_uno/firmware.bin`; nếu cần xóa build cũ thì chạy `pio run -t clean`.)*
+2. **Nạp firmware lên mạch Hub:** Cắm USB nối mạch Hub vào máy tính, nhấn **Upload** (biểu tượng `→`) trong PlatformIO hoặc chạy:
+   ```bash
+   pio run -t upload
+   # Nếu máy có nhiều cổng COM, chỉ định cổng cụ thể:
+   # pio run -t upload --upload-port COMx   (Linux/macOS: /dev/ttyACM0 hoặc /dev/ttyUSB0)
+   ```
+3. Mở **Serial Monitor** ở tốc độ **`115200` baud** (`pio device monitor -b 115200`, nhấn nút Reset nếu cần) và ghi lại địa chỉ MAC in ra lúc khởi động:
    ```text
    [DEFAULT] ESP32 Board MAC Address: xx:xx:xx:xx:xx:xx
    ```
-3. Kết nối vào Wi-Fi SoftAP **`ESP32-TRIPLE-H`** (mật khẩu **`12345678`**), mở **`http://192.168.4.1/settings`** để nhập Wi-Fi router và thông số MQTT Broker như mục 4 (cấu hình được lưu vào NVS, giữ lại sau khi mất điện; nhấn nút **BOOT** nếu cần bật lại SoftAP). Có thể bật tùy chọn `sim_node1` trên trang `/settings` để kiểm thử khi chưa có mạch Node thật.
+4. Kết nối vào Wi-Fi SoftAP **`ESP32-TRIPLE-H`** (mật khẩu **`12345678`**), mở **`http://192.168.4.1/settings`** để nhập Wi-Fi router và thông số MQTT Broker như mục 4 (cấu hình được lưu vào NVS, giữ lại sau khi mất điện; nhấn nút **BOOT** nếu cần bật lại SoftAP). Có thể bật tùy chọn `sim_node1` trên trang `/settings` để kiểm thử khi chưa có mạch Node thật.
 
-### 5.2 Nạp firmware cho ESP Node (thư mục gốc `./`)
+### 5.2 Build & nạp firmware cho ESP Node (thư mục gốc `./`)
 
 1. Mở [src/global.cpp](src/global.cpp), sửa `broadcastAddress[]` thành **địa chỉ MAC của ESP#2 Hub** vừa lấy ở mục 5.1:
    ```cpp
@@ -153,11 +160,18 @@ python -m app.main
 4. **Chân kết nối mặc định trên Node:**
    - **Quạt PWM (`FAN_PIN`):** `GPIO 8` ([include/esp_now_helper.h](include/esp_now_helper.h)).
    - **RS485 Modbus-RTU:** `RX = GPIO 44 (D0)`, `TX = GPIO 43 (D1)` ([include/sensor_RS485.h](include/sensor_RS485.h)).
-5. Mở **thư mục gốc repo** bằng VS Code (PlatformIO) và nhấn **Upload**, hoặc chạy bằng CLI từ thư mục gốc:
+5. **Build firmware:** Mở **thư mục gốc repo** bằng VS Code (PlatformIO) và nhấn **Build** (`✓`), hoặc chạy từ thư mục gốc:
+   ```bash
+   pio run
+   ```
+   *(Biên dịch ra `.pio/build/yolo_uno/firmware.bin`; chạy `pio run -t clean` nếu cần build sạch lại.)*
+6. **Nạp firmware lên mạch Node:** Cắm USB nối mạch Node, nhấn **Upload** (`→`) trong PlatformIO hoặc chạy từ thư mục gốc:
    ```bash
    pio run -t upload
+   # Hoặc chỉ định cổng COM nếu cắm đồng thời cả 2 mạch:
+   # pio run -t upload --upload-port COMy
    ```
-6. Mở **Serial Monitor** ở tốc độ **`115200` baud** để kiểm tra. Node sẽ tự quét Wi-Fi `ESP32-TRIPLE-H` để đồng bộ kênh ESP-NOW với Hub và gửi telemetry mỗi 2 giây.
+7. Mở **Serial Monitor** ở tốc độ **`115200` baud** (`pio device monitor -b 115200`) để kiểm tra. Node sẽ tự quét Wi-Fi `ESP32-TRIPLE-H` để đồng bộ kênh ESP-NOW với Hub và gửi telemetry mỗi 2 giây.
 
 ---
 
