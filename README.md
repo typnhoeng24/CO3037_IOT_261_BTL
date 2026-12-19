@@ -114,7 +114,7 @@ python -m app.main
   - **Broker Host / IP:** IP LAN của máy chạy Gateway (nếu chạy Mosquitto cục bộ) hoặc IP/domain của broker ngoài.
   - **Port:** `1883` (hoặc cổng đã cấu hình).
   - **Username / Password:** tài khoản `hub` vừa tạo (để trống nếu bật `allow_anonymous`).
-- **Bật đồng bộ Cloud (tùy chọn):** cấu hình trực tiếp trên Web Local (hoặc trong `gateway/config.yaml`) mục `coreiot` / `tb_local` (`tb_local` dùng cổng MQTT `1884` để không trùng Mosquitto `1883`).
+- **Bật đồng bộ Cloud (tùy chọn):** cấu hình trực tiếp trên Web Local (hoặc trong `gateway/config.yaml`, danh sách `clouds:`) cho đích `Core IoT` và `ThingsBoard` (`ThingsBoard` dùng cổng MQTT `1884` khi chạy cùng máy với Mosquitto `1883`).
 
 ---
 
@@ -155,8 +155,8 @@ python -m app.main
    ```
 2. *(Nếu triển khai nhiều Node)* Đổi `#define BOARD_ID` trong [include/esp_now_helper.h](include/esp_now_helper.h) (`1` → `node1`, `2` → `node2`, ...).
 3. **Chọn cảm biến** trong [src/main.cpp](src/main.cpp):
-   - Mặc định đang bật `sensor_sim_task` (giả lập nhiệt độ/độ ẩm).
-   - Khi gắn cảm biến **SHT RS485 (Modbus-RTU)** thật, bỏ comment `sensor_RS485_task` và comment `sensor_sim_task`.
+   - Mặc định đang bật `sensor_RS485_task` (đọc cảm biến **SHT RS485 Modbus-RTU** thật).
+   - Nếu chưa gắn cảm biến thật, comment `sensor_RS485_task` và bỏ comment `sensor_sim_task` để chạy dữ liệu giả lập nhiệt độ/độ ẩm.
 4. **Chân kết nối mặc định trên Node:**
    - **Quạt PWM (`FAN_PIN`):** `GPIO 8` ([include/esp_now_helper.h](include/esp_now_helper.h)).
    - **RS485 Modbus-RTU:** `RX = GPIO 44 (D0)`, `TX = GPIO 43 (D1)` ([include/sensor_RS485.h](include/sensor_RS485.h)).
@@ -184,7 +184,7 @@ python -m app.main
 
 ### Lưu ý khi kết nối với Gateway trong repo này
 1. **Tránh xung đột cổng MQTT `1883` giữa Mosquitto và ThingsBoard:** Cả Mosquitto local và ThingsBoard đều mặc định dùng cổng **`1883`**. Khi chạy cả hai trên cùng một máy, bạn có thể đổi cổng của **1 trong 2** dịch vụ (và giữ nguyên hoặc chọn cổng khác cho dịch vụ còn lại), miễn sao hai cổng khác nhau và khớp với cấu hình:
-   - **Cách A — Đổi cổng ThingsBoard :** Giữ Mosquitto ở cổng `1883`; khi chạy Docker (hoặc trong `docker-compose.yml`), map cổng MQTT của ThingsBoard thành **`1884:1883`** rồi đặt `tb_local.port = 1884` trên Gateway.
-   - **Cách B — Đổi cổng Mosquitto:** Giữ ThingsBoard ở cổng `1883:1883`; đổi cổng Mosquitto sang cổng khác (ví dụ `1884` qua `deploy_local.py` hoặc `gateway/deploy/mosquitto.conf`), sau đó cập nhật khớp cổng đó ở `mqtt_local.port` trên Gateway, trang `/settings` của ESP#2 Hub và Firewall (lúc này `tb_local.port` để `1883`).
+   - **Cách A — Đổi cổng ThingsBoard:** Giữ Mosquitto ở cổng `1883`; khi chạy Docker (hoặc trong `docker-compose.yml`), map cổng MQTT của ThingsBoard thành **`1884:1883`** rồi đặt `port: 1884` cho mục `ThingsBoard` trong `clouds:` của `gateway/config.yaml` (hoặc trên Web Local Gateway).
+   - **Cách B — Đổi cổng Mosquitto:** Giữ ThingsBoard ở cổng `1883:1883`; đổi cổng Mosquitto sang cổng khác (ví dụ `1884` qua `deploy_local.py` hoặc `gateway/deploy/mosquitto.conf`), sau đó cập nhật khớp cổng đó ở `mqtt_local.port` trên Gateway, trang `/settings` của ESP#2 Hub và Firewall (lúc này mục `ThingsBoard` trong `clouds:` để `port: 1883`).
 2. **Tạo Gateway Device trên ThingsBoard:** Mở giao diện ThingsBoard → **Devices** → tạo device mới và bật **Is gateway** → sao chép **Access token**.
-3. **Bật `tb_local` trên Gateway:** Cấu hình trực tiếp trên Web Local Gateway (`http://127.0.0.1:8000`) hoặc trong `gateway/config.yaml` với `enabled: true`, `host: 127.0.0.1`, `port` đúng với cổng MQTT của ThingsBoard (`1884` theo Cách A hoặc `1883` theo Cách B), và `token` vừa sao chép.
+3. **Bật đích `ThingsBoard` trên Gateway:** Cấu hình trực tiếp trên Web Local Gateway (`http://127.0.0.1:8000`) hoặc trong mục `ThingsBoard` của `clouds:` ở `gateway/config.yaml` với `enabled: true`, `host: 127.0.0.1`, `port` đúng với cổng MQTT của ThingsBoard (`1884` theo Cách A hoặc `1883` theo Cách B), `sync_config: false`, và `token` vừa sao chép.
